@@ -14,10 +14,11 @@ const STORE = "pacewise-todo-cache-v1";
 export const CACHE_MS = 6 * 60 * 60 * 1000;
 
 /**
- * Reads that are cached: the signed-in account, tasks, habits and check-ins, profile, history, entries, the calendar,
+ * Reads that are cached: tasks, habits and check-ins, profile, history, entries, the calendar,
  * the gold-coin wallet, and the contest sync (which the server also runs when it is read: so it runs at most every 6 hours).
  */
-const CACHEABLE = [/^\/auth\/me$/, /^\/todo\/goals$/, /^\/todo\/goals\/[^/]+\/report$/, /^\/todo\/coins$/, /^\/todo\/contests$/, /^\/todo\/tasks$/, /^\/todo\/habits$/, /^\/todo\/habits\/entries$/, /^\/todo\/summary$/, /^\/todo\/logs$/, /^\/todo\/days\/[^/]+$/, /^\/todo\/entries$/, /^\/calendar\/events$/];
+// The signed-in account (/auth/me) is not cached: what it says (e.g. the Studying-for track) can change elsewhere and must show at once.
+const CACHEABLE = [/^\/todo\/goals$/, /^\/todo\/goals\/[^/]+\/report$/, /^\/todo\/coins$/, /^\/todo\/contests$/, /^\/todo\/tasks$/, /^\/todo\/habits$/, /^\/todo\/habits\/entries$/, /^\/todo\/summary$/, /^\/todo\/logs$/, /^\/todo\/days\/[^/]+$/, /^\/todo\/entries$/, /^\/calendar\/events$/];
 export const cacheable = (path: string) => CACHEABLE.some((r) => r.test(path));
 
 interface Slot { at: number; day: string; data: string }

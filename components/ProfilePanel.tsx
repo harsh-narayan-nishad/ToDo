@@ -7,14 +7,52 @@ import { GoldCoin } from "@/components/GoldCoin";
 import { ButtonWheel } from "@/components/WheelSpinner";
 import { coinsApi, isPremium, useWallet, type CoinTxn, type Wallet } from "@/lib/coins";
 import { Heatmap } from "@/components/Heatmap";
-import type { User } from "@/lib/api";
+import { setTrack, type User } from "@/lib/api";
+import { Segmented } from "@/components/HabitDialogs";
 import { dayLabel, duration, longDay } from "@/lib/days";
 import { todoApi, type HeatDay, type Summary } from "@/lib/todo";
 import { cn } from "@/lib/utils";
 import { goalsApi, type Goal } from "@/lib/goals";
 
 /** Totals and hours worked, all from the server. */
-export function ProfilePanel({ user, version, onOpenDay, onOpenGoals, onOpenOverdue }: { user: User; version: number; onOpenDay: (day: string) => void; /** Opens the Goal review page. */ onOpenGoals: () => void; /** Opens the Overdue page. */ onOpenOverdue: () => void }) {
+const TRACK_OPTIONS: { id: "engineering" | "neet" | "none"; label: string; hint: string }[] = [
+  { id: "engineering", label: "Engineering", hint: "Coding contests (LeetCode, Codeforces, AtCoder, CodeChef, GFG) when adding tasks" },
+  { id: "neet", label: "NEET", hint: "NEET syllabus suggestions when adding tasks" },
+  { id: "none", label: "Other", hint: "Neither" },
+];
+
+/** What the person is studying for: it decides what Add task offers (coding contests, or NEET syllabus suggestions). */
+function TrackCard({ user, onUser }: { user: User; onUser: (u: User) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const value = user.track ?? "none";
+  async function pick(id: (typeof TRACK_OPTIONS)[number]["id"]) {
+    if (busy || id === value) return;
+    setBusy(true);
+    setError(null);
+    try { onUser(await setTrack(id === "none" ? null : id)); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not save. Try again."); }
+    finally { setBusy(false); }
+  }
+  return (
+    <Card className="pw-card flex flex-col gap-3">
+      <div>
+        <p className="text-base text-ink">Studying for</p>
+        <p className="text-sm text-ink-muted">
+          {value === "engineering" ? "Add task shows the Contests menu: upcoming coding contests can be added as tasks."
+            : value === "neet" ? "Add task suggests topics from the NEET syllabus."
+            : "Choose Engineering for coding contests, or NEET for syllabus suggestions, when adding tasks."}
+        </p>
+      </div>
+      <div className="w-full sm:max-w-md">
+        <Segmented soft label="Studying for" value={value} options={TRACK_OPTIONS} onChange={(v) => void pick(v)} disabled={busy} />
+      </div>
+      {error && <p className="text-sm text-accent-extreme" role="alert">{error}</p>}
+    </Card>
+  );
+}
+
+export function ProfilePanel({ user, onUser, version, onOpenDay, onOpenGoals, onOpenOverdue }: { user: User; /** The account after a change made here (what they are studying for). */ onUser: (u: User) => void; version: number; onOpenDay: (day: string) => void; /** Opens the Goal review page. */ onOpenGoals: () => void; /** Opens the Overdue page. */ onOpenOverdue: () => void }) {
   const [data, setData] = useState<Summary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const coins = useWallet(version);
@@ -57,6 +95,8 @@ export function ProfilePanel({ user, version, onOpenDay, onOpenGoals, onOpenOver
           </div>
         )}
       </Card>
+
+      <TrackCard user={user} onUser={onUser} />
 
       {coins.wallet ? <CoinsCard wallet={coins.wallet} onWallet={coins.setWallet} /> : coins.error && <p className="text-sm text-accent-extreme" role="alert">{coins.error}</p>}
 

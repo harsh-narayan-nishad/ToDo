@@ -22,7 +22,7 @@ import { CalendarPanel } from "@/components/Calendar/CalendarPanel";
 import { api, ApiError, logout, session, type User } from "@/lib/api";
 import { today } from "@/lib/days";
 import { cn } from "@/lib/utils";
-import { isNeetAspirant, isSoftwareEngineer } from "@/lib/neetSyllabus";
+import { isEngineeringStudent, isNeetAspirant } from "@/lib/neetSyllabus";
 import { isPremium, useWallet } from "@/lib/coins";
 
 type Tab = "tasks" | "history" | "habits" | "profile" | "calendar" | "docs" | "goals" | "review" | "overdue";
@@ -314,13 +314,13 @@ export function TodoApp() {
         )}
         <h1 className="font-display text-3xl">{t === "history" ? "History" : t === "docs" ? "Tour" : t === "review" ? "Goal review" : t === "overdue" ? "Overdue" : TABS.find((x) => x.id === t)?.label}.</h1>
       </div>
-      {t === "tasks" && <TasksPanel onChanged={changed} refreshKey={refreshKey} onOpenHabits={() => setTab("habits")} onOpenGoals={() => setTab("goals")} neet={isNeetAspirant(user)} cse={isSoftwareEngineer(user)} onDueNow={peekOnly ? undefined : setDueNow} onOpenCalendar={() => setTab("calendar")} />}
+      {t === "tasks" && <TasksPanel onChanged={changed} refreshKey={refreshKey} onOpenHabits={() => setTab("habits")} onOpenGoals={() => setTab("goals")} neet={isNeetAspirant(user)} cse={isEngineeringStudent(user)} onDueNow={peekOnly ? undefined : setDueNow} onOpenCalendar={() => setTab("calendar")} />}
       {t === "history" && <HistoryPanel day={historyDay} setDay={setHistoryDay} version={version} onChanged={changed} />}
       {t === "habits" && <HabitsPanel version={version} onChanged={changed} />}
       {t === "review" && <GoalReviewPanel version={version} />}
       {t === "overdue" && <OverduePanel version={version} />}
       {t === "goals" && <GoalsPanel version={version} onChanged={changed} />}
-      {t === "profile" && <ProfilePanel user={user} version={version} onOpenDay={openDay} onOpenGoals={() => setTab("review")} onOpenOverdue={() => setTab("overdue")} />}
+      {t === "profile" && <ProfilePanel user={user} onUser={setUser} version={version} onOpenDay={openDay} onOpenGoals={() => setTab("review")} onOpenOverdue={() => setTab("overdue")} />}
       {t === "calendar" && <CalendarPanel userId={user.id} onChanged={changed} />}
       {t === "docs" && <DocsPanel onTour={() => setTouring(true)} />}
     </>

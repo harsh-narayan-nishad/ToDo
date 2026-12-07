@@ -94,7 +94,14 @@ async function request<T>(path: string, opts: Options = {}, retried = false): Pr
   return data as T;
 }
 
-export interface User { id: string; name: string; username: string; email: string; avatarUrl?: string | null }
+/** What the person is studying for (chosen on their Profile): engineering gets coding contests, neet gets NEET syllabus suggestions. */
+export type Track = "engineering" | "neet";
+export interface User { id: string; name: string; username: string; email: string; avatarUrl?: string | null; track?: Track | null }
+
+/** Saves what the person is studying for (null = neither); returns the updated account. */
+export async function setTrack(track: Track | null): Promise<User> {
+  return api<User>("/users/me", { method: "PATCH", body: { track } });
+}
 interface LoginResult { user: User; accessToken?: string; refreshToken?: string; approvalRequired?: boolean; verificationRequired?: boolean }
 
 /** Sign-ins use the normal Pacewise endpoints: one account for both apps. */

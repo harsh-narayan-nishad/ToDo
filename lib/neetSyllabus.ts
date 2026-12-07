@@ -115,20 +115,9 @@ export function searchSyllabus(q: string, limit = 8): SyllabusItem[] {
 }
 
 /**
- * Syllabus suggestions are only for people preparing for NEET: Ankit Sahani, Sushma Kumar and Janhvi Sahni.
- * Matched by username or by name (ignoring case, spaces and the "Sahni" / "Sahani" spelling).
+ * What the To-do app offers follows what the person is studying for (their profile track, chosen on the Profile):
+ * NEET syllabus suggestions for NEET students, coding contests (LeetCode, Codeforces, …) for engineering students.
+ * The backend checks the same track before adding contests.
  */
-const NEET_USERNAMES = new Set(["ankit.sahani"]);
-const NEET_NAMES = new Set(["ankitsahni", "sushmakumar", "janhvisahni"]);
-const nameKey = (name: string) => name.toLowerCase().replace(/[^a-z]/g, "").replace(/sahani/g, "sahni");
-export const isNeetAspirant = (user: { name: string; username: string }) =>
-  NEET_USERNAMES.has(user.username.toLowerCase()) || NEET_NAMES.has(nameKey(user.name));
-
-/**
- * Coding contests (LeetCode, Codeforces, …) are only for the software engineers (CSE): Harsh Narayan Nishad, Dinesh
- * Kushwaha and Prasoon Priya Rawat. Matched by username or by name (ignoring case and spaces); the backend checks the same.
- */
-const CSE_USERNAMES = new Set(["harsh.nishad", "harshnarayannishad", "dinesh.kushwaha", "prasoon.rawat"]);
-const CSE_NAMES = new Set(["harshnarayannishad", "dineshkushwaha", "prasoonpriyarawat", "prasoon"]);
-export const isSoftwareEngineer = (user: { name: string; username: string }) =>
-  CSE_USERNAMES.has((user.username ?? "").toLowerCase()) || CSE_NAMES.has((user.name ?? "").toLowerCase().replace(/[^a-z]/g, ""));
+export const isNeetAspirant = (user: { track?: string | null }) => user.track === "neet";
+export const isEngineeringStudent = (user: { track?: string | null }) => user.track === "engineering";
