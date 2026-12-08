@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronRight, Compass, History, Image as ImageIcon, Maximize, Menu, Minimize, Moon, MoreHorizontal, Palette, Sun, Target, X } from "lucide-react";
+import { Check, ChevronRight, Compass, History, Image as ImageIcon, Maximize, Menu, Minimize, Moon, MoreHorizontal, Palette, RefreshCw, Sun, Target, X } from "lucide-react";
+import { cacheClear } from "@/lib/cache";
 import type { User } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { TabIcon } from "@/components/TabIcons";
@@ -189,6 +190,8 @@ export function HamburgerMenu({ user, light, setLight, onHistory, onSignOut, sec
                 {/* History lives here instead of in the section tabs. */}
                 {onNewGoal && <Row icon={Target} tint="#FF9500" label="New goal" mark="none" onClick={() => { close(); onNewGoal(); }} />}
                 <Row icon={History} tint="#F59A23" label="History" onClick={() => { onHistory(); close(); }} />
+                {/* Refresh: forget the copies kept on this device and load everything fresh from the server. */}
+                <Row icon={RefreshCw} tint="#30B0C7" label="Refresh" mark="none" onClick={() => { cacheClear(); window.location.reload(); }} />
                 {canFull && <Row icon={full || keepFull ? Minimize : Maximize} tint="#3478F6" label="Full screen" value={full || keepFull ? "On" : "Off"} mark="none" onClick={() => { toggleFull(); close(); }} />}
                 <Row icon={Palette} tint="#6A5AE0" label="Theme" value={light ? "Light" : "Dark"} expanded={section === "theme"}
                   onClick={() => setSection(section === "theme" ? null : "theme")} />
