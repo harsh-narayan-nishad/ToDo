@@ -99,14 +99,14 @@ function GoalCard({ goal: g, onToggle, onEdit, onDelete }: { goal: Goal; onToggl
   const pct = total ? Math.round((finished / total) * 100) : 0;
   return (
     <li>
-      {/* Phones: swipe the goal left for Report, Edit and Delete (Delete asks first), as on a task. */}
-      <SwipeRow phoneOnly height="auto" bare collapse={false} radius={20} actionWidth={70} rowColor="transparent" textColor="rgb(var(--ink))" actionColor="#FF453A" label={g.title} className="pw-card"
+      {/* Swipe the goal left for Report, Edit and Delete (Delete asks first), as on a task. */}
+      <SwipeRow height="auto" bare collapse={false} radius={20} actionWidth={70} rowColor="transparent" textColor="rgb(var(--ink))" actionColor="#FF453A" label={g.title} className="pw-card"
         actions={[
           { id: "delete", label: "Delete", icon: <Trash2 size={20} strokeWidth={2} />, onSelect: onDelete },
           { id: "edit", label: "Edit", icon: <Pencil size={20} strokeWidth={2} />, color: "#0A84FF", onSelect: onEdit },
           { id: "report", label: "Report", icon: <BarChart3 size={20} strokeWidth={2} />, color: "#5E5CE6", onSelect: () => setReport(true) },
         ]}>
-      <div className="pw-card flex items-start gap-3 rounded-[28px] bg-canvas-raised p-4 md:rounded-none md:border md:border-overlay/10">
+      <div className="pw-card flex items-start gap-3 rounded-[28px] bg-canvas-raised p-4">
       <SpringCheck checked={done} onChange={() => onToggle()} ariaLabel={done ? `Mark “${g.title}” as not reached` : `Mark “${g.title}” as reached`} boxSize={24} boxRadius={8} className="mt-0.5 shrink-0" />
       <div className="min-w-0 flex-1">
         <p className={cn("break-words text-[17px] leading-snug", done ? "text-ink-faint line-through" : "text-ink")}>{g.title}</p>

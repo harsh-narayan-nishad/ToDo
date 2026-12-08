@@ -353,7 +353,8 @@ export function TodoApp() {
             sections={TABS} current={tab} onSection={(id) => setTab(id as Tab)} onTour={() => setTab("docs")} />
         </nav>
       )}
-      <aside className="flex shrink-0 flex-col gap-6 md:sticky md:top-10 md:h-[calc(100vh-5rem)] md:w-56">
+      {/* Desktop: a full-height side panel in the phones' tab bar look (frosted, with a hairline edge), not see-through. */}
+      <aside className="flex shrink-0 flex-col gap-6 pw-sidenav md:sticky md:top-0 md:-my-10 md:-ml-10 md:h-screen md:w-72 md:py-10 md:pl-10 md:pr-6">
         <div className="relative flex items-center justify-between">
           <div className="hidden md:block"><Logo /></div>
           {/* Phones: a greeting instead of the logo. */}
@@ -377,8 +378,9 @@ export function TodoApp() {
         <nav data-tour="tabs" className="hidden gap-1 overflow-x-auto md:flex md:flex-col" aria-label="Sections">
           {TABS.map(({ id, label, icon: Icon }) => (
             <button key={id} onClick={() => setTab(id)} aria-current={tab === id ? "page" : undefined}
-              className={cn("flex items-center gap-3 whitespace-nowrap rounded-none px-4 py-2 text-sm transition-colors", tab === id ? "bg-ink text-canvas" : "text-ink-muted  ")}>
-              <Icon className="h-4 w-4" aria-hidden />
+              className={cn("flex items-center gap-3 whitespace-nowrap rounded-full px-4 py-2.5 text-[15px] font-medium transition-[background-color,transform] duration-200 active:scale-[0.97]", tab === id ? "bg-[#3478F6]/[0.12] text-[#3478F6]" : "text-[#8C8F98] hover:bg-overlay/[0.06]")}>
+              {/* As in the phones' tab bar: the open section in blue on a soft blue pill, the rest grey. */}
+              <Icon className="h-[18px] w-[18px]" strokeWidth={tab === id ? 2.25 : 1.9} aria-hidden />
               {label}
             </button>
           ))}

@@ -323,7 +323,7 @@ export function HabitsPanel({ version, onChanged }: { version: number; onChanged
                 return (
                   <div key={g.id}>
                     <h3 className="mb-2 flex items-center justify-between text-sm uppercase tracking-wide text-ink-muted"><span>{g.title}</span><span className="normal-case tracking-normal text-ink-faint">{done} of {due}{due < list.length ? ` · ${list.length - due} skipped` : ""}</span></h3>
-                    <ul data-reveal-list="" className="flex flex-col gap-3 md:gap-0 md:divide-y md:divide-overlay/10 md:border md:border-overlay/10 md:bg-canvas-raised">
+                    <ul data-reveal-list="" className="flex flex-col gap-3">
                       {list.map((h) => <HabitRow key={h.id} card habit={h} byDay={index.get(h.id)} now={now} onToggle={() => void toggle(h)} onAmount={(v) => setAmount(h, v)} onSkip={(on) => void skip(h, on)} onOpen={() => setDetailId(h.id)} onDay={(d) => void setDay(h, d)} />)}
                     </ul>
                   </div>
@@ -332,7 +332,7 @@ export function HabitsPanel({ version, onChanged }: { version: number; onChanged
               {restList.length > 0 && (
                 <div>
                   <h3 className="mb-2 text-sm uppercase tracking-wide text-ink-muted">Not planned today</h3>
-                  <ul data-reveal-list="" className="flex flex-col gap-3 md:gap-0 md:divide-y md:divide-overlay/10 md:border md:border-overlay/10 md:bg-canvas-raised">
+                  <ul data-reveal-list="" className="flex flex-col gap-3">
                     {restList.map((h) => <HabitRow key={h.id} card habit={h} byDay={index.get(h.id)} now={now} onToggle={() => void toggle(h)} onAmount={(v) => setAmount(h, v)} onSkip={(on) => void skip(h, on)} onOpen={() => setDetailId(h.id)} onDay={(d) => void setDay(h, d)} />)}
                   </ul>
                 </div>
@@ -425,22 +425,22 @@ export function HabitRow({ habit: h, byDay, now, onToggle, onAmount, onSkip, onO
 
   return (
     <li className={className}>
-      {/* Phones: swipe the habit left for Note and Delete (Delete asks first), as on a task. */}
-      <SwipeRow phoneOnly height="auto" bare collapse={false} radius={20} actionWidth={70} rowColor="transparent" textColor="rgb(var(--ink))" actionColor="#FF453A"
+      {/* Swipe the habit left for Note and Delete (Delete asks first), as on a task. */}
+      <SwipeRow height="auto" bare collapse={false} radius={20} actionWidth={70} rowColor="transparent" textColor="rgb(var(--ink))" actionColor="#FF453A"
         label={h.name} className="pw-card"
         actions={[
           ...(onDelete ? [{ id: "delete", label: "Delete", icon: <Trash2 size={20} strokeWidth={2} />, onSelect: onDelete }] : []),
           ...(onNotes ? [{ id: "note", label: "Note", icon: <NotebookPen size={20} strokeWidth={2} />, color: "#5E5CE6", onSelect: () => setNotesOpen("add") }] : []),
         ]}>
-      <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 sm:flex-nowrap sm:px-5", card && "pw-card max-md:items-start max-md:gap-x-3 max-md:rounded-[28px] max-md:bg-canvas-raised max-md:p-3 max-md:pr-3.5")}>
+      <div className={cn("flex flex-wrap gap-y-3 sm:flex-nowrap", card ? "pw-card items-start gap-x-3 rounded-[28px] bg-canvas-raised p-3 pr-3.5" : "items-center gap-x-4 px-4 py-4 sm:px-5")}>
       {/* The same tick box as a task. On a count or time habit it fills the goal in one go (or clears it). */}
       <SpringCheck checked={done} onChange={() => (amount ? onAmount(done ? 0 : goal(h)) : onToggle())}
         ariaLabel={done ? `Undo ${h.name}` : h.kind === "quit" ? `Avoided ${h.name} today` : `Mark ${h.name} as done`}
-        boxSize={20} boxRadius={6} className={cn(card && "max-md:ml-1.5 max-md:mt-2.5", "mt-0.5 shrink-0 self-start")} />
-      <button type="button" onClick={onOpen} className={cn("min-w-0 flex-[1_1_12rem] text-left sm:flex-1", card && "max-md:pt-2.5")}>
-        <span className={cn("block break-words", done || skipped ? "text-ink-faint" : "text-ink", done && "line-through", card && "max-md:text-[17px] max-md:leading-snug")}>{h.name}</span>
+        boxSize={20} boxRadius={6} className={cn(card ? "ml-1.5 mt-2.5" : "mt-0.5", "shrink-0 self-start")} />
+      <button type="button" onClick={onOpen} className={cn("min-w-0 flex-[1_1_12rem] text-left sm:flex-1", card && "pt-2.5")}>
+        <span className={cn("block break-words", done || skipped ? "text-ink-faint" : "text-ink", done && "line-through", card && "text-[17px] leading-snug")}>{h.name}</span>
         <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-faint">
-          <Badge tone={status === "completed" ? "blue" : status === "in-progress" ? "amber" : "neutral"} className={card ? "max-md:rounded-full" : undefined}>{STATUS_LABEL[status]}</Badge>
+          <Badge tone={status === "completed" ? "blue" : status === "in-progress" ? "amber" : "neutral"} className={card ? "rounded-full" : undefined}>{STATUS_LABEL[status]}</Badge>
           <span>{h.kind === "quit" ? (done ? "Avoided today" : "Tick when you've avoided it today") : goalLabel(h) ? `Goal ${goalLabel(h)}` : kindLabel(h.kind)}</span>
           <span>· {daysLabel(h.days)}</span>
           {h.time && <span>· {clock(h.time)}</span>}

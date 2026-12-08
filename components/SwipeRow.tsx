@@ -424,14 +424,38 @@ const SwipeRow: React.FC<SwipeRowProps> = ({
   };
   live.current = { move, up };
 
+  /**
+   * Right after a swipe a phone may still be settling the gesture and drop the tap's click, so the first tap on an
+   * action did nothing and a second was needed. So a touch that lifts off an action without moving is remembered: the
+   * normal click runs it as always, and if that click never comes, the action runs anyway a moment later. (Not run
+   * straight away on the lift: a pop-up it opens could then catch the late click and close at once.)
+   */
+  const press = useRef<{ id: number; x: number; y: number; action: string } | null>(null);
+  const fallback = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(fallback.current), []);
+  const actionDown = (a: SwipeAction) => (e: React.PointerEvent<HTMLButtonElement>) => {
+    press.current = e.pointerType === "mouse" ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, action: a.id };
+  };
+  const actionUp = (a: SwipeAction) => (e: React.PointerEvent<HTMLButtonElement>) => {
+    const p = press.current;
+    press.current = null;
+    if (!p || p.id !== e.pointerId || p.action !== a.id || Math.hypot(e.clientX - p.x, e.clientY - p.y) > HYST) return;
+    clearTimeout(fallback.current);
+    fallback.current = setTimeout(() => { fallback.current = undefined; run(a, false); }, 350);
+  };
   const act = (a: SwipeAction, e: React.MouseEvent<HTMLButtonElement>) => {
+    clearTimeout(fallback.current); // the click came: no need for the fallback
+    fallback.current = undefined;
+    run(a, e.detail === 0);
+  };
+  const run = (a: SwipeAction, viaKey: boolean) => {
     if (phase !== "idle") return;
     onAction?.(a);
-    if (a === primary || a.dismiss) { commit(a, e.detail === 0); return; }
+    if (a === primary || a.dismiss) { commit(a, viaKey); return; }
     a.onSelect?.();
     if (!closeOnAction) return;
     setOpen(false);
-    if (e.detail === 0) { heading.current = 0; set("x", 0); }
+    if (viaKey) { heading.current = 0; set("x", 0); }
     else settle(0);
   };
   const openNow = () => { heading.current = D; set("x", s * D); setOpen(true); setSay(`${n} actions revealed`); };
@@ -482,7 +506,7 @@ const SwipeRow: React.FC<SwipeRowProps> = ({
         {n > 0 && (
           <div ref={rail} id={railId} className={st.rail} aria-hidden={!open}>
             {actions.slice(1).map((a, i) => (
-              <button key={a.id} type="button" className={st.action} onClick={(e) => act(a, e)}
+              <button key={a.id} type="button" className={st.action} onClick={(e) => act(a, e)} onPointerDown={actionDown(a)} onPointerUp={actionUp(a)} onPointerCancel={() => { press.current = null; }}
                 style={s < 0
                   ? { right: (i + 1) * A, background: a.color ?? drawerColor, color: onColor(a.color ?? drawerColor) }
                   : { left: (i + 1) * A, background: a.color ?? drawerColor, color: onColor(a.color ?? drawerColor) }}>
@@ -494,7 +518,8 @@ const SwipeRow: React.FC<SwipeRowProps> = ({
             ))}
             {primary ? (
               <div ref={block} className={st.block}>
-                <button ref={glyph} type="button" className={`${st.action} ${st.primary}`} onClick={(e) => act(primary, e)}>
+                <button ref={glyph} type="button" className={`${st.action} ${st.primary}`} onClick={(e) => act(primary, e)}
+                  onPointerDown={actionDown(primary)} onPointerUp={actionUp(primary)} onPointerCancel={() => { press.current = null; }}>
                   <span className={st.actionInner}>
                     <span className={st.icon}>{primary.icon ?? <Trash2 size={20} strokeWidth={2} />}</span>
                     <span>{primary.label}</span>

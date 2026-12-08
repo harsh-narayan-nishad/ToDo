@@ -4,13 +4,13 @@ import LiquidGlass from "@/components/LiquidGlass";
 import { TaskPlanner } from "@/components/TaskPlanner";
 import { TaskHabits } from "@/components/TaskHabits";
 import { TaskOverview } from "@/components/TaskOverview";
-import { weekday } from "@/lib/repeat";
 import { PanelLoader } from "@/components/WheelSpinner";
 import { ArrowRight, ArrowUpRight, BarChart3, CalendarDays, Check, ChevronDown, ChevronRight, Clock, Eye, Lock, MoreHorizontal, NotebookPen, Pencil, Plus, Repeat2, Target, Timer, Trash2 } from "lucide-react";
-import { Badge, Button, ConfirmDialog, Empty, Pager } from "@/components/ui";
+import { Button, ConfirmDialog, Empty, Pager } from "@/components/ui";
 import { EditTaskDialog, LogTimeDialog, NotesPopup, SpentWheel } from "@/components/TaskDialogs";
 import { lateFinishAllowed, lockedProblem } from "@/lib/rules";
-import { addDays, clock, duration, rangeLabel, today, whenLabel } from "@/lib/days";
+import { addDays, clock, dayLabel, duration, rangeLabel, today } from "@/lib/days";
+import { weekday } from "@/lib/repeat";
 import { DropdownMenu, GlassDropdown } from "@/components/GlassDropdown";
 import { taskCounts } from "@/components/CountCards";
 import { changeEvent, loadEvents, type CalendarItem } from "@/lib/calendar/events";
@@ -27,7 +27,6 @@ import { SettingsSheet } from "@/components/HabitDialogs";
 import { ButtonWheel } from "@/components/WheelSpinner";
 
 type Filter = "open" | "done" | "all";
-const PRIORITY_TONE = { high: "red", medium: "amber", low: "blue" } as const;
 const UP_PAGE = 10;
 const RANK: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
 
@@ -188,18 +187,33 @@ export function TasksPanel({ onChanged, refreshKey = 0, onOpenHabits, onOpenGoal
       { key: "overdue", title: "Overdue", items: open.filter((t) => t.dueDay < now && lateFinishAllowed(t, now)) },
       { key: "today", title: "Today", items: open.filter((t) => t.startDay <= now && t.dueDay >= now) },
       // Upcoming only under All, so To do stays about what is due now.
-      { key: "upcoming", title: "Upcoming", items: filter === "all" ? open.filter((t) => t.startDay > now) : [] },
+      // Upcoming: date-wise, by the day each starts (then its time, then priority), shown under date headings.
+      { key: "upcoming", title: "Upcoming", items: filter === "all" ? open.filter((t) => t.startDay > now).sort((a, b) => a.startDay.localeCompare(b.startDay) || (a.startTime ?? "").localeCompare(b.startTime ?? "") || RANK[a.priority] - RANK[b.priority]) : [] },
       { key: "done", title: "Done", items: list.filter((t) => t.status === "done").sort((a, b) => (b.completedDay ?? "").localeCompare(a.completedDay ?? "")) },
       { key: "missed", title: "Missed", items: filter === "all" ? open.filter((t) => t.dueDay < now && !lateFinishAllowed(t, now)).reverse() : [] },
     ].filter((g) => g.items.length > 0);
   }, [tasks, filter, now]);
 
   const upcomingCount = (tasks ?? []).filter((t) => t.status === "open" && t.startDay > now).length;
+  /**
+   * Upcoming (by the day each starts) and Done (by the day each was finished) are shown date-wise: one heading per day,
+   * week or month (each list's own dropdown), each with how many tasks it has in all.
+   */
+  const [upBy, setUpBy] = useState<UpBy>("day");
+  const [doneBy, setDoneBy] = useState<UpBy>("day");
+  const byOf = (key: string) => (key === "done" ? doneBy : upBy);
+  const periodCounts = useMemo(() => {
+    const out = new Map<string, Map<string, number>>();
+    for (const g of groups) {
+      if (!DATED.includes(g.key)) continue;
+      const m = new Map<string, number>();
+      for (const t of g.items) { const k = periodOf(datedDay(g.key, t), g.key === "done" ? doneBy : upBy, now).key; m.set(k, (m.get(k) ?? 0) + 1); }
+      out.set(g.key, m);
+    }
+    return out;
+  }, [groups, upBy, doneBy, now]);
   /** A group's current page, kept in range when tasks are added or removed. */
   const page = (key: string, n: number) => Math.min(pages[key] ?? 1, Math.max(1, Math.ceil(n / UP_PAGE)));
-  /** Upcoming tasks that start by the end of this week (Sunday). */
-  const weekEnd = addDays(now, 6 - weekday(now));
-  const upcomingThisWeek = (tasks ?? []).filter((t) => t.status === "open" && t.startDay > now && t.startDay <= weekEnd).length;
 
   /** For the phone greeting ("You have work today"). */
   const counts = useMemo(() => taskCounts(tasks ?? [], now), [tasks, now]);
@@ -268,19 +282,39 @@ export function TasksPanel({ onChanged, refreshKey = 0, onOpenHabits, onOpenGoal
         // Today's habits sit right after the tasks for now (Overdue, Today), before Upcoming and Done.
         ...((g.key === "upcoming" || g.key === "done" || g.key === "missed") && (i === 0 || groups[i - 1].key === "overdue" || groups[i - 1].key === "today") ? [calSection, habitsSection] : []),
         <section key={g.key}>
-          <h2 className={cn("mb-3 text-sm uppercase tracking-wide", g.key === "overdue" || g.key === "missed" ? "text-accent-extreme" : "text-ink-muted")}>
-            {/* Phones: "Today's Task" style headings. */}
-            <span className={cn("text-lg font-medium normal-case tracking-normal md:hidden", g.key !== "overdue" && g.key !== "missed" && "text-ink")}>{g.key === "today" ? "Today’s Task" : g.title} <span className="text-sm font-normal text-ink-faint">{g.items.length}</span></span>
-            <span className="hidden md:inline">{g.key === "upcoming" ? `Upcoming · ${upcomingThisWeek} this week · ${g.items.length} in all` : `${g.title} · ${g.items.length}`}</span>
+          <h2 className={cn("mb-3 flex items-center justify-between gap-3 text-sm uppercase tracking-wide", g.key === "overdue" || g.key === "missed" ? "text-accent-extreme" : "text-ink-muted")}>
+            {/* "Today's Task" style headings. */}
+            <span className={cn("text-lg font-medium normal-case tracking-normal", g.key !== "overdue" && g.key !== "missed" && "text-ink")}>{g.key === "today" ? "Today’s Task" : g.title} <span className="text-sm font-normal text-ink-faint">{g.items.length}</span></span>
+            {DATED.includes(g.key) && <span className="shrink-0 normal-case tracking-normal"><UpcomingByPicker list={g.title} value={byOf(g.key)} onChange={(v) => { (g.key === "done" ? setDoneBy : setUpBy)(v); setPages((cur) => ({ ...cur, [g.key]: 1 })); }} /></span>}
           </h2>
           {/* Tasks pop in and out as they scroll into and out of view (see RevealList). */}
-          <RevealList className="flex flex-col gap-3 md:gap-0 md:divide-y md:divide-overlay/10 md:border md:border-overlay/10 md:bg-canvas-raised">
-            {g.items.slice((page(g.key, g.items.length) - 1) * UP_PAGE, page(g.key, g.items.length) * UP_PAGE).map((t) => (
+          {(() => {
+            const shown = g.items.slice((page(g.key, g.items.length) - 1) * UP_PAGE, page(g.key, g.items.length) * UP_PAGE);
+            const row = (t: Task) => (
               <TaskRow key={t.id} task={t} celebrating={celebrating.has(t.id)} coins={earned.get(t.id)} goal={taskGoalIds(t).map((id) => goalNames.get(id)).filter(Boolean).join(", ") || undefined} onToggle={() => void toggle(t)} onEdit={() => setEditing(t)} onLog={() => setLogging(t)} onDelete={() => setDeleting(t)}
                 onLinkGoals={() => setLinkFor(t)} onStopRepeat={t.seriesId ? () => setStopping(t) : undefined}
                 onNotes={() => setNotesFor({ task: t, view: false })} onViewNotes={() => setNotesFor({ task: t, view: true })} onSpent={() => void openSpent(t)} onReport={() => setReportFor(t)} />
-            ))}
-          </RevealList>
+            );
+            if (!DATED.includes(g.key)) return <RevealList className="flex flex-col gap-3">{shown.map(row)}</RevealList>;
+            // Date-wise (Upcoming, Done): this page's tasks under their day / week / month, with that period's full count.
+            const upCounts = periodCounts.get(g.key) ?? new Map<string, number>();
+            const buckets: { key: string; title: string; items: Task[] }[] = [];
+            for (const t of shown) {
+              const p = periodOf(datedDay(g.key, t), byOf(g.key), now);
+              if (buckets[buckets.length - 1]?.key === p.key) buckets[buckets.length - 1].items.push(t);
+              else buckets.push({ ...p, items: [t] });
+            }
+            return (
+              <div className="flex flex-col gap-5">
+                {buckets.map((bk) => (
+                  <div key={bk.key}>
+                    <p className="mb-2 flex items-baseline gap-2 px-1 text-[14px] font-semibold text-ink">{bk.title}<span className="text-[13px] font-normal text-ink-faint">{upCounts.get(bk.key) ?? bk.items.length} {(upCounts.get(bk.key) ?? bk.items.length) === 1 ? "task" : "tasks"}</span></p>
+                    <RevealList className="flex flex-col gap-3">{bk.items.map(row)}</RevealList>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
           {g.items.length > UP_PAGE && <div className="mt-3"><Pager page={page(g.key, g.items.length)} total={g.items.length} limit={UP_PAGE} onPage={(n) => setPages((cur) => ({ ...cur, [g.key]: n }))} /></div>}
         </section>,
       ])}
@@ -357,14 +391,14 @@ function TaskRow({ task: t, celebrating = false, coins, goal, onLinkGoals, onSto
         the title. Below: the link / notes and the chips, all on the title's left edge. Same 16px inset on every side.
       */}
       {/* Swipe the card left for its actions: Delete (a full swipe asks, as the menu's Delete does), Edit, Note. */}
-      <SwipeRow phoneOnly height="auto" bare collapse={false} radius={20} actionWidth={70} rowColor="transparent" textColor="rgb(var(--ink))" actionColor="#FF453A"
-        label={t.title} className="pw-card md:hidden"
+      <SwipeRow height="auto" bare collapse={false} radius={20} actionWidth={70} rowColor="transparent" textColor="rgb(var(--ink))" actionColor="#FF453A"
+        label={t.title} className="pw-card"
         actions={locked ? [] : [
           { id: "delete", label: "Delete", icon: <Trash2 size={20} strokeWidth={2} />, onSelect: onDelete },
           { id: "edit", label: "Edit", icon: <Pencil size={20} strokeWidth={2} />, color: "#0A84FF", onSelect: onEdit },
           { id: "note", label: "Note", icon: <NotebookPen size={20} strokeWidth={2} />, color: "#5E5CE6", onSelect: onNotes },
         ]}>
-      <div className="pw-card grid grid-cols-[22px_minmax(0,1fr)_32px] items-center gap-x-3 gap-y-1.5 rounded-[22px] bg-canvas-raised px-4 py-3.5 md:hidden">
+      <div className="pw-card grid grid-cols-[22px_minmax(0,1fr)_32px] items-center gap-x-3 gap-y-1.5 rounded-[22px] bg-canvas-raised px-4 py-3.5">
         {/* The day, time and length: tap to set the time spent on the option wheel. */}
         <button type="button" onClick={onSpent} disabled={!!locked} aria-label={`${rangeLabel(t.startDay, t.dueDay)}${t.startTime ? `, ${clock(t.startTime)}` : ""}. Set the time spent`} title={locked ? undefined : "Set the time spent"}
           className="col-start-2 -mx-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md px-1 py-0.5 text-left text-[13px] text-ink-muted transition-colors active:bg-overlay/[0.08] disabled:active:bg-transparent">
@@ -392,36 +426,6 @@ function TaskRow({ task: t, celebrating = false, coins, goal, onLinkGoals, onSto
         </div>
       </div>
       </SwipeRow>
-
-      <div className="hidden items-start gap-4 px-4 py-4 sm:px-5 md:flex">
-      <SpringCheck checked={done} onChange={() => onToggle()} disabled={!!locked && !lateOk && !celebrating} title={tickTitle} ariaLabel={done ? "Mark as not done" : "Mark as done"}
-        boxSize={20} boxRadius={6} className="mt-0.5 shrink-0">
-        {celebrating && !!coins && <CoinPop amount={coins} />}
-      </SpringCheck>
-      <div className="min-w-0 flex-1">
-        <button type="button" onClick={onReport} title="Task report" className={cn("block break-words text-left underline-offset-4 hover:underline", done ? "text-ink-faint line-through" : "text-ink")}>{logo}{t.title}</button>
-        {t.notes?.trim() && <NotesText notes={t.notes} platform={platform} className="mt-1 text-sm text-ink-muted" />}
-        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-faint">
-          <Badge tone={PRIORITY_TONE[t.priority]}>{t.priority}</Badge>
-          {t.seriesId && t.repeatUntil && <span className="flex items-center gap-1 text-ink-muted" title={`Repeats on ${t.repeatDays ?? 0} days, until ${t.repeatUntil}`}><Repeat2 className="h-3 w-3" aria-hidden />Repeats · until {repeatEnd(t.repeatUntil)}</span>}
-          {goal && <span className="flex min-w-0 max-w-full items-center gap-1 text-ink-muted" title={`Counts toward: ${goal}`}><Target className="h-3 w-3 shrink-0 text-[#FF9500]" aria-hidden /><span className="truncate">{goal}</span></span>}
-          {locked ? <span>{whenLabel(t.startDay, t.dueDay, t.startTime, t.endTime)}</span>
-            : <button type="button" onClick={onSpent} title="Set the time spent" className="rounded px-1 -mx-1 underline-offset-2 transition-colors hover:text-ink-muted hover:underline">{whenLabel(t.startDay, t.dueDay, t.startTime, t.endTime)}</button>}
-          {(t.loggedMinutes ?? 0) > 0 && <span className="flex items-center gap-1"><Clock className="h-3 w-3" />{duration(t.loggedMinutes ?? 0)}</span>}
-          {done && t.completedDay && <span>· finished {rangeLabel(t.completedDay, t.completedDay).toLowerCase()}</span>}
-          {locked && (lateOk ? <span className="text-accent-fast" title={tickTitle}>last day to tick off</span> : <span className="flex items-center gap-1" title={locked}><Lock className="h-3 w-3" />locked</span>)}
-        </div>
-      </div>
-      {!locked && <div className="flex shrink-0 items-center gap-1">
-        <Button size="sm" variant="ghost" onClick={onReport} aria-label="Task report" title="Task report"><BarChart3 className="h-4 w-4" /></Button>
-        <Button size="sm" variant="ghost" onClick={onLog} aria-label="Log time"><Clock className="h-4 w-4" /><span className="hidden sm:inline">Log time</span></Button>
-        <Button size="sm" variant="ghost" onClick={onNotes} aria-label="Add note" title="Add note"><NotebookPen className="h-4 w-4" /></Button>
-        {t.notes?.trim() && <Button size="sm" variant="ghost" onClick={onViewNotes} aria-label="View notes" title="View notes"><Eye className="h-4 w-4" /></Button>}
-        <Button size="sm" variant="ghost" onClick={onLinkGoals} aria-label="Link to goals" title="Link to goals"><Target className="h-4 w-4" /></Button>
-        <Button size="sm" variant="ghost" onClick={onEdit} aria-label="Edit"><Pencil className="h-4 w-4" /></Button>
-        <Button size="sm" variant="ghost" onClick={onDelete} aria-label="Delete"><Trash2 className="h-4 w-4" /></Button>
-      </div>}
-      </div>
     </li>
   );
 }
@@ -499,11 +503,10 @@ function WeekGoals({ goals, total, onReach, onChanged }: { goals: Goal[]; total:
   return (
     <section>
       <h2 className="mb-3 flex items-center justify-between gap-3 text-sm uppercase tracking-wide text-ink-muted">
-        <span className="text-lg font-medium normal-case tracking-normal text-ink md:hidden">This week's goals <span className="text-sm font-normal text-ink-faint">{goals.length}</span></span>
-        <span className="hidden md:inline">This week's goals · {goals.length}</span>
+        <span className="text-lg font-medium normal-case tracking-normal text-ink">This week's goals <span className="text-sm font-normal text-ink-faint">{goals.length}</span></span>
       </h2>
       {goals.length > 0 && (
-        <ul data-reveal-list="" className="flex flex-col gap-3 md:gap-0 md:divide-y md:divide-overlay/10 md:border md:border-overlay/10 md:bg-canvas-raised">
+        <ul data-reveal-list="" className="flex flex-col gap-3">
           {goals.map((g) => {
             const { total: n, done } = g.tasks;
             const pct = n ? Math.round((done / n) * 100) : 0;
@@ -511,13 +514,13 @@ function WeekGoals({ goals, total, onReach, onChanged }: { goals: Goal[]; total:
             const ticked = leaving.has(g.id);
             return (
               <li key={g.id} className={cn(ticked && "task-done-out")}>
-                {/* Phones: swipe left for Reached (a full swipe reaches it) and All goals. */}
-                <SwipeRow phoneOnly height="auto" bare collapse={false} radius={20} actionWidth={70} rowColor="transparent" textColor="rgb(var(--ink))" actionColor="#30D158" label={g.title} className="pw-card"
+                {/* Swipe left for Reached (a full swipe reaches it) and All goals. */}
+                <SwipeRow height="auto" bare collapse={false} radius={20} actionWidth={70} rowColor="transparent" textColor="rgb(var(--ink))" actionColor="#30D158" label={g.title} className="pw-card"
                   actions={ticked ? [] : [
                     { id: "reached", label: "Reached", icon: <Check size={20} strokeWidth={2.25} />, onSelect: () => void reach(g) },
                     { id: "goals", label: "All goals", icon: <Target size={20} strokeWidth={2} />, color: "#0A84FF", onSelect: () => setAll(true) },
                   ]}>
-                <div className="pw-card flex items-center gap-3.5 rounded-[24px] bg-canvas-raised px-4 py-3.5 md:rounded-none md:bg-transparent md:px-5 md:py-4">
+                <div className="pw-card flex items-center gap-3.5 rounded-[24px] bg-canvas-raised px-4 py-3.5">
                   <SpringCheck checked={ticked} onChange={() => void reach(g)} ariaLabel={`Mark “${g.title}” as reached`} title="Mark as reached" boxSize={26} boxRadius={8} className="shrink-0" />
                   <div className="min-w-0 flex-1">
                     <p className={cn("truncate text-[16px] font-medium leading-snug tracking-[-0.01em]", ticked ? "text-ink-faint line-through" : "text-ink")}>{g.title}</p>
@@ -608,28 +611,27 @@ function CalendarToday({ events, onOpen, onToggle, celebrating }: { events: Cale
   return (
     <section>
       <h2 className="mb-3 text-sm uppercase tracking-wide text-ink-muted">
-        <span className="text-lg font-medium normal-case tracking-normal text-ink md:hidden">From your calendar <span className="text-sm font-normal text-ink-faint">{events.length}</span></span>
-        <span className="hidden md:inline">From your calendar · {events.length}</span>
+        <span className="text-lg font-medium normal-case tracking-normal text-ink">From your calendar <span className="text-sm font-normal text-ink-faint">{events.length}</span></span>
       </h2>
-      <ul data-reveal-list="" className="flex flex-col gap-3 md:gap-0 md:divide-y md:divide-overlay/10 md:border md:border-overlay/10 md:bg-canvas-raised">
+      <ul data-reveal-list="" className="flex flex-col gap-3">
         {events.map((e) => {
           const party = celebrating.has(e.id);
           const done = e.title.startsWith("✓ ") || party;
           return (
             <li key={e.id} className={cn(party && "task-done-out")}>
-              {/* Phones: swipe left for Done / Not done (a full swipe ticks it) and Calendar. */}
-              <SwipeRow phoneOnly height="auto" bare collapse={false} radius={20} actionWidth={70} rowColor="transparent" textColor="rgb(var(--ink))" actionColor={done ? "#8E8E93" : "#30D158"} label={e.title.replace(/^✓ /, "")} className="pw-card"
+              {/* Swipe left for Done / Not done (a full swipe ticks it) and Calendar. */}
+              <SwipeRow height="auto" bare collapse={false} radius={20} actionWidth={70} rowColor="transparent" textColor="rgb(var(--ink))" actionColor={done ? "#8E8E93" : "#30D158"} label={e.title.replace(/^✓ /, "")} className="pw-card"
                 actions={party ? [] : [
                   { id: "done", label: done ? "Not done" : "Done", icon: <Check size={20} strokeWidth={2.25} />, onSelect: () => onToggle(e) },
                   ...(onOpen ? [{ id: "calendar", label: "Calendar", icon: <CalendarDays size={20} strokeWidth={2} />, color: "#0A84FF", onSelect: onOpen }] : []),
                 ]}>
-              <div className="pw-card flex w-full items-start gap-3 rounded-[28px] bg-canvas-raised p-3 pr-3.5 md:rounded-none md:bg-transparent md:px-5 md:py-4">
+              <div className="pw-card flex w-full items-start gap-3 rounded-[28px] bg-canvas-raised p-3 pr-3.5">
                 {/* The same tick box as a task: ticking marks the event done in the calendar. */}
                 <SpringCheck checked={done} onChange={() => onToggle(e)} ariaLabel={done ? "Mark as not done" : "Mark as done"} boxSize={20} boxRadius={6}
-                  className={cn("ml-1.5 mt-2.5 shrink-0 md:ml-0 md:mt-1", party && "check-burst")} />
-                <button type="button" onClick={onOpen} className="min-w-0 flex-1 pt-2 text-left md:pt-0">
+                  className={cn("ml-1.5 mt-2.5 shrink-0", party && "check-burst")} />
+                <button type="button" onClick={onOpen} className="min-w-0 flex-1 pt-2 text-left">
                   <span className="flex items-center gap-1 text-[13px] text-ink-muted"><Timer className="h-3.5 w-3.5" aria-hidden />{when(e)}</span>
-                  <span className={cn("mt-1 block break-words text-[17px] leading-snug md:text-base", done ? "text-ink-faint line-through" : "text-ink")}>{e.title.replace(/^✓ /, "")}</span>
+                  <span className={cn("mt-1 block break-words text-[17px] leading-snug", done ? "text-ink-faint line-through" : "text-ink")}>{e.title.replace(/^✓ /, "")}</span>
                   <span className="mt-1 flex items-center gap-1 text-xs text-ink-faint"><CalendarDays className="h-3 w-3" aria-hidden />In your calendar · tap to open</span>
                 </button>
               </div>
@@ -651,6 +653,43 @@ const PRIORITY_CHIP = {
 } as const;
 function PriorityChip({ priority }: { priority: Priority }) {
   return <span className={cn("inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-semibold capitalize", PRIORITY_CHIP[priority])}>{priority}</span>;
+}
+type UpBy = "day" | "week" | "month";
+/** The lists shown date-wise, and the day a task is filed under in each: Upcoming by its start, Done by its finish. */
+const DATED = ["upcoming", "done"];
+const datedDay = (key: string, t: Task) => (key === "done" ? t.completedDay ?? t.dueDay : t.startDay);
+const UP_BY: { id: UpBy; label: string }[] = [{ id: "day", label: "Day" }, { id: "week", label: "Week" }, { id: "month", label: "Month" }];
+/** The day, week (Monday to Sunday) or month a task starts in: a key to group by and its heading. */
+function periodOf(day: string, by: UpBy, now: string): { key: string; title: string } {
+  if (by === "day") return { key: day, title: dayLabel(day, now) };
+  if (by === "week") {
+    const start = addDays(day, -weekday(day));
+    const thisWeek = addDays(now, -weekday(now));
+    const title = start === thisWeek ? "This week" : start === addDays(thisWeek, 7) ? "Next week" : start === addDays(thisWeek, -7) ? "Last week" : `Week of ${dayLabel(start, now)}`;
+    return { key: start, title };
+  }
+  const d = new Date(`${day}T00:00:00`);
+  const sameYear = d.getFullYear() === new Date(`${now}T00:00:00`).getFullYear();
+  return { key: day.slice(0, 7), title: d.toLocaleDateString(undefined, { month: "long", ...(sameYear ? {} : { year: "numeric" }) }) };
+}
+/** A date-wise list's "Group by" dropdown (Upcoming, Done): Day, Week or Month (a quiet pill that opens a small menu). */
+function UpcomingByPicker({ list, value, onChange }: { list: string; value: UpBy; onChange: (v: UpBy) => void }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <button ref={trigger} type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open} aria-label={`Group ${list.toLowerCase()} by: ${value}`}
+        className="pw-circle-btn inline-flex h-9 items-center gap-1.5 rounded-full pl-4 pr-3 text-[13px] font-medium text-ink active:scale-95">
+        By {UP_BY.find((o) => o.id === value)?.label.toLowerCase()}
+        <ChevronDown className={cn("h-3.5 w-3.5 text-ink-muted transition-transform duration-200", open && "rotate-180")} strokeWidth={2.25} aria-hidden />
+      </button>
+      {open && (
+        <DropdownMenu soft backdrop={false} anchor={trigger} label={`Group ${list.toLowerCase()} by`} value={value} minWidth={180}
+          groups={[{ title: "Group by", items: UP_BY }]}
+          onSelect={(id) => { setOpen(false); onChange(id as UpBy); }} onClose={() => setOpen(false)} />
+      )}
+    </>
+  );
 }
 const PRIORITY_OPTIONS: { id: Priority; label: string }[] = [{ id: "high", label: "High" }, { id: "medium", label: "Medium" }, { id: "low", label: "Low" }];
 /**
