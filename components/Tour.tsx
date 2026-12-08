@@ -264,7 +264,7 @@ export function Tour({ onClose, goTasks }: { onClose: () => void; goTasks: () =>
         if (panel) {
           await sleep(800); // let the list load
           // Say what is actually in the panel right now, then what can appear and why.
-          const count = document.querySelectorAll('[data-tour="alerts-panel"] .pw-notif.relative').length;
+          const count = document.querySelectorAll('[data-tour="alerts-panel"] .nc-card').length;
           const right = count === 0 ? "Nothing right now: you are all caught up." : `You have ${count} right now.`;
           setCard({ n: 16, ok: true, title: "What you are told, and why", body: `${right} You are told about: each open task due today, with its time ("Starts soon" in the hour before it starts); tasks missed, not ticked off by their due day; habits still left today, streaks at risk and habits missed yesterday. Tap one to open it in Tasks or Habits, or ✕ to clear it.`, target: '[data-tour="alerts-panel"]' });
           await waitOk();

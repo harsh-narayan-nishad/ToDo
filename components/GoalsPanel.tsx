@@ -81,7 +81,7 @@ function GoalList({ title, goals, onToggle, onEdit, onDelete }: { title: string;
   return (
     <section>
       <h2 className="mb-3 text-lg font-medium text-ink">{title} <span className="text-sm font-normal text-ink-faint">{goals.length}</span></h2>
-      <ul className="flex flex-col gap-3">
+      <ul data-reveal-list="" className="flex flex-col gap-3">
         {goals.map((g) => <GoalCard key={g.id} goal={g} onToggle={() => onToggle(g)} onEdit={() => onEdit(g)} onDelete={() => onDelete(g)} />)}
       </ul>
     </section>

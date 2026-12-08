@@ -1,4 +1,29 @@
 import { api, ApiError } from "@/lib/api";
+import { noteContestChange } from "@/lib/cache";
+
+/**
+ * A contest task (added from a platform's official contest list) starts its notes with the contest's address on that
+ * platform: that is how the task list knows which platform's logo to show. null = not a contest task.
+ */
+const CONTEST_HOSTS: [ContestPlatform, RegExp][] = [
+  ["leetcode", /^https:\/\/leetcode\.com\/contest\//],
+  ["codeforces", /^https:\/\/codeforces\.com\/contests\//],
+  ["atcoder", /^https:\/\/atcoder\.jp\/contests\//],
+  ["codechef", /^https:\/\/www\.codechef\.com\//],
+  ["gfg", /^https:\/\/practice\.geeksforgeeks\.org\/contest\//],
+];
+export function contestPlatformOf(notes: string | null | undefined): ContestPlatform | null {
+  const n = (notes ?? "").trim();
+  return CONTEST_HOSTS.find(([, re]) => re.test(n))?.[0] ?? null;
+}
+/** The platform's logo (kept in /public/contests, so nothing is loaded from the platform's site). */
+export const CONTEST_LOGO: Record<ContestPlatform, string> = {
+  leetcode: "/contests/leetcode.png",
+  codeforces: "/contests/codeforces.png",
+  atcoder: "/contests/atcoder.png",
+  codechef: "/contests/codechef.png",
+  gfg: "/contests/gfg.svg",
+};
 import { today, tzOffset } from "@/lib/days";
 
 export type Priority = "low" | "medium" | "high";
@@ -70,7 +95,8 @@ export const todoApi = {
   create: (input: TaskInput) => api<Task>("/todo/tasks", { method: "POST", body: { ...input, ...stamp() } }),
   update: (id: string, patch: Partial<TaskInput> & { status?: Task["status"]; goalIds?: string[] }) =>
     api<Task>(`/todo/tasks/${encodeURIComponent(id)}`, { method: "PATCH", body: { ...patch, ...stamp() } }),
-  remove: (id: string) => api<void>(`/todo/tasks/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  /** keepCalendar: removed from To-do only; its calendar entries stay. */
+  remove: (id: string, keepCalendar = false) => api<void>(`/todo/tasks/${encodeURIComponent(id)}`, { method: "DELETE", query: keepCalendar ? { keepCalendar: "1" } : undefined }),
   /** Stop repeating: the repeating task's days still to come go; days already past stay. */
   stopSeries: (seriesId: string) => api<{ removed: number }>(`/todo/series/${encodeURIComponent(seriesId)}`, { method: "DELETE" }),
   /** `startTime` ("HH:MM") is optional; with it the work also appears as a block in the Pacewise calendar. */
@@ -80,7 +106,14 @@ export const todoApi = {
   removeLog: (id: string) => api<void>(`/todo/logs/${encodeURIComponent(id)}`, { method: "DELETE", query: { today: today() } }),
   summary: () => api<Summary>("/todo/summary", { query: { today: today() } }),
   /** Coding contests as tasks: which platforms are on (opening also adds any new contests), and switching one on / off. */
-  contests: () => api<{ platforms: ContestPlatform[]; added: number }>("/todo/contests", { query: { tzOffset: String(tzOffset()) } }),
+  /** `changed`: contest tasks changed since this device last looked (the server adds them on its own too): read tasks again. */
+  contests: async () => {
+    const r = await api<{ platforms: ContestPlatform[]; added: number; changedAt?: number; priorities?: Partial<Record<ContestPlatform, Priority>> }>("/todo/contests", { query: { tzOffset: String(tzOffset()) } });
+    return { ...r, changed: noteContestChange(r.changedAt ?? 0) };
+  },
+  /** The priority one platform's contest tasks get (new ones, and its upcoming ones now). */
+  setContestPriority: (platform: ContestPlatform, priority: Priority) =>
+    api<{ priorities: Record<ContestPlatform, Priority>; changed: number }>("/todo/contests/priority", { method: "PATCH", body: { platform, priority, tzOffset: tzOffset() } }),
   setContests: (platform: ContestPlatform, enabled: boolean) =>
     api<{ platforms: ContestPlatform[]; added: number; removed: number }>("/todo/contests", { method: "POST", body: { platform, enabled, tzOffset: tzOffset() } }),
   day: (day: string) => api<DayDetail>(`/todo/days/${day}`),

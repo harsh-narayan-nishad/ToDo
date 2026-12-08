@@ -6,7 +6,7 @@ import { TaskHabits } from "@/components/TaskHabits";
 import { TaskOverview } from "@/components/TaskOverview";
 import { weekday } from "@/lib/repeat";
 import { PanelLoader } from "@/components/WheelSpinner";
-import { ArrowRight, BarChart3, CalendarDays, Check, ChevronRight, Clock, Eye, Lock, MoreHorizontal, NotebookPen, Pencil, Plus, Repeat2, Target, Timer, Trash2 } from "lucide-react";
+import { ArrowRight, ArrowUpRight, BarChart3, CalendarDays, Check, ChevronDown, ChevronRight, Clock, Eye, Lock, MoreHorizontal, NotebookPen, Pencil, Plus, Repeat2, Target, Timer, Trash2 } from "lucide-react";
 import { Badge, Button, ConfirmDialog, Empty, Pager } from "@/components/ui";
 import { EditTaskDialog, LogTimeDialog, NotesPopup, SpentWheel } from "@/components/TaskDialogs";
 import { lateFinishAllowed, lockedProblem } from "@/lib/rules";
@@ -14,7 +14,8 @@ import { addDays, clock, duration, rangeLabel, today, whenLabel } from "@/lib/da
 import { DropdownMenu, GlassDropdown } from "@/components/GlassDropdown";
 import { taskCounts } from "@/components/CountCards";
 import { changeEvent, loadEvents, type CalendarItem } from "@/lib/calendar/events";
-import { CONTEST_PLATFORMS, taskGoalIds, todoApi, type ContestPlatform, type Priority, type Task } from "@/lib/todo";
+import { RevealList } from "@/components/RevealList";
+import { CONTEST_LOGO, CONTEST_PLATFORMS, contestPlatformOf, taskGoalIds, todoApi, type ContestPlatform, type Priority, type Task } from "@/lib/todo";
 import { cn } from "@/lib/utils";
 import { TaskReportSheet } from "@/components/TaskReport";
 import { GoldCoin } from "@/components/GoldCoin";
@@ -92,10 +93,26 @@ export function TasksPanel({ onChanged, refreshKey = 0, onOpenHabits, onOpenGoal
   /** Coding contests: every upcoming contest of each platform switched on is a task (and so in the calendar too). */
   const [contests, setContests] = useState<ContestPlatform[] | null>(null);
   const [contestBusy, setContestBusy] = useState(false);
+  /** The priority each platform's contest tasks get ("high" until one is chosen). */
+  const [contestPriority, setContestPriority] = useState<Partial<Record<ContestPlatform, Priority>>>({});
   useEffect(() => {
     if (!cse) { setContests(null); return; }
-    void todoApi.contests().then((r) => { setContests(r.platforms); if (r.added > 0) { void load(); onChanged(); } }, () => undefined);
+    void todoApi.contests().then((r) => { setContests(r.platforms); setContestPriority(r.priorities ?? {}); if (r.added > 0 || r.changed) { void load(); onChanged(); } }, () => undefined);
   }, [load, onChanged, cse]);
+  /** A platform's priority, picked from its dropdown. */
+  async function pickContestPriority(p: ContestPlatform, next: Priority) {
+    const was = contestPriority[p] ?? "high";
+    if (next === was) return;
+    setContestPriority((cur) => ({ ...cur, [p]: next }));
+    try {
+      const r = await todoApi.setContestPriority(p, next);
+      setContestPriority(r.priorities);
+      if (r.changed > 0) { await load(); onChanged(); }
+    } catch (e) {
+      setContestPriority((cur) => ({ ...cur, [p]: was }));
+      setError(e instanceof Error ? e.message : "Could not change the priority.");
+    }
+  }
   async function toggleContest(p: ContestPlatform) {
     if (contestBusy || contests === null) return;
     setContestBusy(true);
@@ -107,9 +124,10 @@ export function TasksPanel({ onChanged, refreshKey = 0, onOpenHabits, onOpenGoal
     finally { setContestBusy(false); }
   }
   const contestToggle = cse && contests !== null && (
-    <GlassDropdown soft keepOpen label="Contests" className="w-40" value=""
+    <GlassDropdown soft keepOpen label="Contests" className="w-40" value="" menuMinWidth={300}
       display={contestBusy ? "Contests…" : contests.length ? `Contests · ${contests.length}` : "Contests"}
-      groups={[{ title: "Add contests as tasks", items: CONTEST_PLATFORMS.map((p) => ({ id: p.id, label: p.label, meta: contests.includes(p.id) ? "On" : "Off" })) }]}
+      groups={[{ title: "Add contests as tasks · priority", items: CONTEST_PLATFORMS.map((p) => ({ id: p.id, label: p.label, meta: contests.includes(p.id) ? "On" : "Off",
+        extra: <PriorityPicker value={contestPriority[p.id] ?? "high"} onChange={(v) => void pickContestPriority(p.id, v)} label={`${p.label} contests priority`} /> })) }]}
       onSelect={(id) => void toggleContest(id as ContestPlatform)} />
   );
   // The tour's practice task lives on this screen only: when the tour ends, it goes.
@@ -253,13 +271,14 @@ export function TasksPanel({ onChanged, refreshKey = 0, onOpenHabits, onOpenGoal
             <span className={cn("text-lg font-medium normal-case tracking-normal md:hidden", g.key !== "overdue" && g.key !== "missed" && "text-ink")}>{g.key === "today" ? "Today’s Task" : g.title} <span className="text-sm font-normal text-ink-faint">{g.items.length}</span></span>
             <span className="hidden md:inline">{g.key === "upcoming" ? `Upcoming · ${upcomingThisWeek} this week · ${g.items.length} in all` : `${g.title} · ${g.items.length}`}</span>
           </h2>
-          <ul className="flex flex-col gap-3 md:gap-0 md:divide-y md:divide-overlay/10 md:border md:border-overlay/10 md:bg-canvas-raised">
+          {/* Tasks pop in and out as they scroll into and out of view (see RevealList). */}
+          <RevealList className="flex flex-col gap-3 md:gap-0 md:divide-y md:divide-overlay/10 md:border md:border-overlay/10 md:bg-canvas-raised">
             {g.items.slice((page(g.key, g.items.length) - 1) * UP_PAGE, page(g.key, g.items.length) * UP_PAGE).map((t) => (
               <TaskRow key={t.id} task={t} celebrating={celebrating.has(t.id)} coins={earned.get(t.id)} goal={taskGoalIds(t).map((id) => goalNames.get(id)).filter(Boolean).join(", ") || undefined} onToggle={() => void toggle(t)} onEdit={() => setEditing(t)} onLog={() => setLogging(t)} onDelete={() => setDeleting(t)}
                 onLinkGoals={() => setLinkFor(t)} onStopRepeat={t.seriesId ? () => setStopping(t) : undefined}
                 onNotes={() => setNotesFor({ task: t, view: false })} onViewNotes={() => setNotesFor({ task: t, view: true })} onSpent={() => void openSpent(t)} onReport={() => setReportFor(t)} />
             ))}
-          </ul>
+          </RevealList>
           {g.items.length > UP_PAGE && <div className="mt-3"><Pager page={page(g.key, g.items.length)} total={g.items.length} limit={UP_PAGE} onPage={(n) => setPages((cur) => ({ ...cur, [g.key]: n }))} /></div>}
         </section>,
       ])}
@@ -298,12 +317,15 @@ export function TasksPanel({ onChanged, refreshKey = 0, onOpenHabits, onOpenGoal
       {deleting && (
         <ConfirmDialog
           title="Delete task?"
-          body={`“${deleting.title}” is removed from your list and from your Pacewise calendar, including its work blocks. The hours you logged stay in your history.`}
+          body={(fromCalendar) => fromCalendar
+            ? `“${deleting.title}” is removed from your list and from your Pacewise calendar, including its work blocks. The hours you logged stay in your history.`
+            : `“${deleting.title}” is removed from your list. It stays on your Pacewise calendar. The hours you logged stay in your history.`}
+          checkbox={{ label: "Also delete from calendar", hint: "Removes it and its work blocks from your entire Pacewise calendar.", initial: true }}
           confirmLabel="Delete"
           danger
           onClose={() => setDeleting(null)}
-          onConfirm={async () => {
-            await todoApi.remove(deleting.id);
+          onConfirm={async (_reason, fromCalendar) => {
+            await todoApi.remove(deleting.id, !fromCalendar);
             setTasks((list) => (list ?? []).filter((x) => x.id !== deleting.id));
             onChanged();
           }}
@@ -315,6 +337,12 @@ export function TasksPanel({ onChanged, refreshKey = 0, onOpenHabits, onOpenGoal
 
 function TaskRow({ task: t, celebrating = false, coins, goal, onLinkGoals, onStopRepeat, onToggle, onEdit, onLog, onDelete, onNotes, onViewNotes, onSpent, onReport }: { task: Task; celebrating?: boolean; onToggle: () => void; onEdit: () => void; onLog: () => void; onDelete: () => void; onNotes: () => void; onViewNotes: () => void; onSpent: () => void; /** Opens this task's report. */ onReport: () => void; /** Coins the server paid for finishing it just now. */ coins?: number; /** The goal it counts toward. */ goal?: string; /** Link to goals (any number). */ onLinkGoals: () => void; /** A day of a repeating task: stop it repeating. */ onStopRepeat?: () => void }) {
   const done = t.status === "done" || celebrating;
+  /** An official contest (added from the platform's list): its title starts with the platform's logo. */
+  const platform = contestPlatformOf(t.notes);
+  const logo = platform && (
+    <img src={CONTEST_LOGO[platform]} alt={CONTEST_PLATFORMS.find((p) => p.id === platform)?.label ?? ""} title={`Official ${CONTEST_PLATFORMS.find((p) => p.id === platform)?.label ?? ""} contest`}
+      width={20} height={20} className={cn("mr-2 inline-block h-5 w-5 rounded-[5px] bg-white object-contain p-[2px] align-[-4px] ring-1 ring-black/10", done && "opacity-50")} />
+  );
   /** Past days are read-only: no ticking, logging, editing or deleting. */
   const locked = lockedProblem(t, today());
   /** Overdue since yesterday: still can be ticked done today (only that). */
@@ -322,32 +350,37 @@ function TaskRow({ task: t, celebrating = false, coins, goal, onLinkGoals, onSto
   const tickTitle = lateOk ? "Overdue since yesterday: you can still tick it done today" : (locked ?? undefined);
   return (
     <li data-task-title={t.title} data-task-id={t.id} className={cn(celebrating && "task-done-out")}>
-      {/* Phones: a rounded card with a round check, the day and time on top, and a ⋯ menu. */}
-      <div className="pw-card flex items-start gap-3 rounded-[28px] bg-canvas-raised p-3 pr-3.5 md:hidden">
+      {/*
+        Phones: one symmetric grid. Row 1: the day and time, with the ⋯ menu on the right. Row 2: a round check beside
+        the title. Below: the link / notes and the chips, all on the title's left edge. Same 16px inset on every side.
+      */}
+      <div className="pw-card grid grid-cols-[22px_minmax(0,1fr)_32px] items-center gap-x-3 gap-y-1.5 rounded-[22px] bg-canvas-raised px-4 py-3.5 md:hidden">
+        {/* The day, time and length: tap to set the time spent on the option wheel. */}
+        <button type="button" onClick={onSpent} disabled={!!locked} aria-label={`${rangeLabel(t.startDay, t.dueDay)}${t.startTime ? `, ${clock(t.startTime)}` : ""}. Set the time spent`} title={locked ? undefined : "Set the time spent"}
+          className="col-start-2 -mx-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 rounded-md px-1 py-0.5 text-left text-[13px] text-ink-muted transition-colors active:bg-overlay/[0.08] disabled:active:bg-transparent">
+          <span className="flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" aria-hidden />{rangeLabel(t.startDay, t.dueDay)}</span>
+          {t.startTime && <span className="flex items-center gap-1"><Timer className="h-3.5 w-3.5" aria-hidden />{clock(t.startTime)}{planned(t) ? ` · ${duration(planned(t)!)}` : ""}</span>}
+        </button>
+        <div className="col-start-3 row-start-1 flex justify-end">
+          {!locked && <MoreMenu compact onLog={onLog} onEdit={onEdit} onDelete={onDelete} onNotes={onNotes} onLinkGoals={onLinkGoals} onStopRepeat={onStopRepeat} onViewNotes={t.notes?.trim() ? onViewNotes : undefined} onReport={onReport} />}
+        </div>
+
         <button onClick={onToggle} disabled={!!locked && !lateOk && !celebrating} title={tickTitle} aria-label={done ? "Mark as not done" : "Mark as done"}
-          className={cn("relative ml-1.5 mt-2.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50", done ? "border-ink bg-ink text-canvas" : "border-overlay/30", celebrating && "check-burst")}>
-          {done && <Check className={cn("h-3.5 w-3.5", celebrating && "check-pop")} strokeWidth={3} />}
+          className={cn("relative col-start-1 row-start-2 flex h-[22px] w-[22px] items-center justify-center self-start rounded-full border-[1.5px] transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50", done ? "border-[#007AFF] bg-[#007AFF] text-white" : "border-overlay/30", celebrating && "check-burst")}>
+          {done && <Check className={cn("h-3 w-3", celebrating && "check-pop")} strokeWidth={3.5} />}
           {celebrating && !!coins && <CoinPop amount={coins} />}
         </button>
-        <div className="min-w-0 flex-1 pt-2">
-          {/* The day, time and length on top: tap to set the time spent on the option wheel. */}
-          <button type="button" onClick={onSpent} disabled={!!locked} aria-label={`${rangeLabel(t.startDay, t.dueDay)}${t.startTime ? `, ${clock(t.startTime)}` : ""}. Set the time spent`} title={locked ? undefined : "Set the time spent"}
-            className="-mx-1.5 -my-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-1.5 py-0.5 text-left text-[13px] text-ink-muted transition-colors active:bg-overlay/[0.08] disabled:active:bg-transparent">
-            <span className="flex items-center gap-1"><CalendarDays className="h-3.5 w-3.5" aria-hidden />{rangeLabel(t.startDay, t.dueDay)}</span>
-            {t.startTime && <span className="flex items-center gap-1"><Timer className="h-3.5 w-3.5" aria-hidden />{clock(t.startTime)}{planned(t) ? ` · ${duration(planned(t)!)}` : ""}</span>}
-          </button>
-          <button type="button" onClick={onReport} title="Task report" className={cn("mt-1 block w-full break-words text-left text-[17px] leading-snug", done ? "text-ink-faint line-through" : "text-ink")}>{t.title}</button>
-          {t.notes && <p className="mt-1 line-clamp-2 text-sm text-ink-muted">{t.notes}</p>}
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-faint">
-            <Badge tone={PRIORITY_TONE[t.priority]} className="rounded-full">{t.priority}</Badge>
-            {t.seriesId && t.repeatUntil && <span className="flex items-center gap-1 text-ink-muted" title={`Repeats on ${t.repeatDays ?? 0} days, until ${t.repeatUntil}`}><Repeat2 className="h-3 w-3" aria-hidden />Repeats · until {repeatEnd(t.repeatUntil)}</span>}
-            {goal && <span className="flex min-w-0 max-w-full items-center gap-1 text-ink-muted" title={`Counts toward: ${goal}`}><Target className="h-3 w-3 shrink-0 text-[#FF9500]" aria-hidden /><span className="truncate">{goal}</span></span>}
-            {(t.loggedMinutes ?? 0) > 0 && <span className="flex items-center gap-1"><Clock className="h-3 w-3" />{duration(t.loggedMinutes ?? 0)}</span>}
-            {done && t.completedDay && <span>finished {rangeLabel(t.completedDay, t.completedDay).toLowerCase()}</span>}
-            {locked && (lateOk ? <span className="text-accent-fast" title={tickTitle}>last day to tick off</span> : <span className="flex items-center gap-1" title={locked}><Lock className="h-3 w-3" />locked</span>)}
-          </div>
+        <button type="button" onClick={onReport} title="Task report" className={cn("col-span-2 col-start-2 row-start-2 block min-w-0 break-words text-left text-[17px] font-medium leading-[22px] tracking-[-0.01em]", done ? "text-ink-faint line-through" : "text-ink")}>{logo}{t.title}</button>
+
+        {t.notes?.trim() && <NotesText notes={t.notes} platform={platform} className="col-span-2 col-start-2 text-[14px] leading-snug text-ink-muted" />}
+        <div className="col-span-2 col-start-2 mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-ink-muted">
+          <PriorityChip priority={t.priority} />
+          {t.seriesId && t.repeatUntil && <Chip title={`Repeats on ${t.repeatDays ?? 0} days, until ${t.repeatUntil}`}><Repeat2 className="h-3 w-3" aria-hidden />until {repeatEnd(t.repeatUntil)}</Chip>}
+          {goal && <Chip title={`Counts toward: ${goal}`}><Target className="h-3 w-3 shrink-0 text-[#FF9500]" aria-hidden /><span className="max-w-[160px] truncate">{goal}</span></Chip>}
+          {(t.loggedMinutes ?? 0) > 0 && <Chip title="Time logged"><Clock className="h-3 w-3" aria-hidden />{duration(t.loggedMinutes ?? 0)}</Chip>}
+          {done && t.completedDay && <Chip>finished {rangeLabel(t.completedDay, t.completedDay).toLowerCase()}</Chip>}
+          {locked && (lateOk ? <Chip title={tickTitle} className="text-[#FF9500]">last day to tick off</Chip> : <Chip title={locked}><Lock className="h-3 w-3" aria-hidden />locked</Chip>)}
         </div>
-        {!locked && <MoreMenu onLog={onLog} onEdit={onEdit} onDelete={onDelete} onNotes={onNotes} onLinkGoals={onLinkGoals} onStopRepeat={onStopRepeat} onViewNotes={t.notes?.trim() ? onViewNotes : undefined} onReport={onReport} />}
       </div>
 
       <div className="hidden items-start gap-4 px-4 py-4 sm:px-5 md:flex">
@@ -357,8 +390,8 @@ function TaskRow({ task: t, celebrating = false, coins, goal, onLinkGoals, onSto
         {celebrating && !!coins && <CoinPop amount={coins} />}
       </button>
       <div className="min-w-0 flex-1">
-        <button type="button" onClick={onReport} title="Task report" className={cn("block break-words text-left underline-offset-4 hover:underline", done ? "text-ink-faint line-through" : "text-ink")}>{t.title}</button>
-        {t.notes && <p className="mt-1 line-clamp-2 text-sm text-ink-muted">{t.notes}</p>}
+        <button type="button" onClick={onReport} title="Task report" className={cn("block break-words text-left underline-offset-4 hover:underline", done ? "text-ink-faint line-through" : "text-ink")}>{logo}{t.title}</button>
+        {t.notes?.trim() && <NotesText notes={t.notes} platform={platform} className="mt-1 text-sm text-ink-muted" />}
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-faint">
           <Badge tone={PRIORITY_TONE[t.priority]}>{t.priority}</Badge>
           {t.seriesId && t.repeatUntil && <span className="flex items-center gap-1 text-ink-muted" title={`Repeats on ${t.repeatDays ?? 0} days, until ${t.repeatUntil}`}><Repeat2 className="h-3 w-3" aria-hidden />Repeats · until {repeatEnd(t.repeatUntil)}</span>}
@@ -461,7 +494,7 @@ function WeekGoals({ goals, total, onReach, onChanged }: { goals: Goal[]; total:
         <span className="hidden md:inline">This week's goals · {goals.length}</span>
       </h2>
       {goals.length > 0 && (
-        <ul className="flex flex-col gap-3 md:gap-0 md:divide-y md:divide-overlay/10 md:border md:border-overlay/10 md:bg-canvas-raised">
+        <ul data-reveal-list="" className="flex flex-col gap-3 md:gap-0 md:divide-y md:divide-overlay/10 md:border md:border-overlay/10 md:bg-canvas-raised">
           {goals.map((g) => {
             const { total: n, done } = g.tasks;
             const pct = n ? Math.round((done / n) * 100) : 0;
@@ -565,7 +598,7 @@ function CalendarToday({ events, onOpen, onToggle, celebrating }: { events: Cale
         <span className="text-lg font-medium normal-case tracking-normal text-ink md:hidden">From your calendar <span className="text-sm font-normal text-ink-faint">{events.length}</span></span>
         <span className="hidden md:inline">From your calendar · {events.length}</span>
       </h2>
-      <ul className="flex flex-col gap-3 md:gap-0 md:divide-y md:divide-overlay/10 md:border md:border-overlay/10 md:bg-canvas-raised">
+      <ul data-reveal-list="" className="flex flex-col gap-3 md:gap-0 md:divide-y md:divide-overlay/10 md:border md:border-overlay/10 md:bg-canvas-raised">
         {events.map((e) => {
           const party = celebrating.has(e.id);
           const done = e.title.startsWith("✓ ") || party;
@@ -592,13 +625,73 @@ function CalendarToday({ events, onOpen, onToggle, celebrating }: { events: Cale
 }
 
 /** Phones: the ⋯ on a task card, with Add note (and View notes when there are some), Log time, Edit and Delete. */
-function MoreMenu({ onLog, onEdit, onDelete, onNotes, onViewNotes, onLinkGoals, onStopRepeat, onReport }: { onLog: () => void; onEdit: () => void; onDelete: () => void; onNotes: () => void; onViewNotes?: () => void; onLinkGoals: () => void; onStopRepeat?: () => void; onReport?: () => void }) {
+/** Apple system colours, as soft tinted capsules: red, orange and blue for high, medium and low. */
+const PRIORITY_CHIP = {
+  high: "bg-[#FF3B30]/[0.12] text-[#E0352B]",
+  medium: "bg-[#FF9500]/[0.14] text-[#C76E00]",
+  low: "bg-[#007AFF]/[0.12] text-[#0066D6]",
+} as const;
+function PriorityChip({ priority }: { priority: Priority }) {
+  return <span className={cn("inline-flex h-6 items-center rounded-full px-2.5 text-[12px] font-semibold capitalize", PRIORITY_CHIP[priority])}>{priority}</span>;
+}
+const PRIORITY_OPTIONS: { id: Priority; label: string }[] = [{ id: "high", label: "High" }, { id: "medium", label: "Medium" }, { id: "low", label: "Low" }];
+/**
+ * A compact priority dropdown (the Contests menu's priority column): a quiet pill with the priority and a chevron; it opens a small High / Medium / Low menu over the Contests menu without closing it.
+ */
+function PriorityPicker({ value, onChange, label }: { value: Priority; onChange: (p: Priority) => void; label: string }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  return (
+    <>
+      <button ref={trigger} type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open} aria-label={`${label}: ${value}`}
+        className="inline-flex h-8 w-[104px] items-center gap-2 rounded-full bg-overlay/[0.07] pl-3 pr-2 text-[14px] font-medium text-ink transition-colors active:bg-overlay/[0.12]">
+        <span className="flex-1 text-left">{PRIORITY_OPTIONS.find((o) => o.id === value)?.label}</span>
+        <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 text-ink-muted transition-transform duration-200", open && "rotate-180")} strokeWidth={2.25} aria-hidden />
+      </button>
+      {open && (
+        <DropdownMenu soft submenu backdrop={false} anchor={trigger} label={label} value={value} minWidth={180}
+          groups={[{ title: "Priority", items: PRIORITY_OPTIONS }]}
+          onSelect={(id) => { setOpen(false); onChange(id as Priority); }} onClose={() => setOpen(false)} />
+      )}
+    </>
+  );
+}
+/** A quiet grey capsule, the same height as the priority chip, so a row of chips lines up. */
+function Chip({ children, title, className }: { children: React.ReactNode; title?: string; className?: string }) {
+  return <span title={title} className={cn("inline-flex h-6 min-w-0 items-center gap-1 rounded-full bg-overlay/[0.06] px-2.5", className)}>{children}</span>;
+}
+
+const URL_SPLIT = /(https?:\/\/[^\s<>"']+)/;
+/**
+ * Notes with their web addresses as links (opened in a new tab). A contest task's address, which starts its notes,
+ * becomes "Open on <platform> ↗"; any other address shows without its https:// part.
+ */
+function NotesText({ notes, platform, className }: { notes: string; platform: ContestPlatform | null; className?: string }) {
+  const parts = notes.trim().split(URL_SPLIT);
+  const name = platform ? CONTEST_PLATFORMS.find((p) => p.id === platform)?.label ?? "" : "";
+  return (
+    <p className={cn("line-clamp-2 break-words", className)}>
+      {parts.map((part, i) => {
+        if (i % 2 === 0) return part ? <span key={i}>{part}</span> : null;
+        const contestLink = platform && i === 1 && !parts[0].trim();
+        return (
+          <a key={i} href={part} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
+            className={cn("font-medium text-[#007AFF] underline-offset-2 hover:underline", contestLink ? "inline-flex items-center gap-0.5" : "break-all")}>
+            {contestLink ? <>Open on {name}<ArrowUpRight className="h-3.5 w-3.5" aria-hidden /></> : part.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+          </a>
+        );
+      })}
+    </p>
+  );
+}
+
+function MoreMenu({ compact = false, onLog, onEdit, onDelete, onNotes, onViewNotes, onLinkGoals, onStopRepeat, onReport }: { /** Phones' task card: a small, flat round button that sits on the card's top row. */ compact?: boolean; onLog: () => void; onEdit: () => void; onDelete: () => void; onNotes: () => void; onViewNotes?: () => void; onLinkGoals: () => void; onStopRepeat?: () => void; onReport?: () => void }) {
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   return (
     <>
       <button ref={trigger} type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="listbox" aria-expanded={open} aria-label="Task actions"
-        className="pw-circle-btn mt-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink active:scale-95">
+        className={compact ? "grid h-8 w-8 shrink-0 place-items-center rounded-full bg-overlay/[0.06] text-ink-muted transition-colors active:scale-95 active:bg-overlay/[0.12]" : "pw-circle-btn mt-1 grid h-9 w-9 shrink-0 place-items-center rounded-full text-ink active:scale-95"}>
         <MoreHorizontal className="h-4 w-4" />
       </button>
       {open && (

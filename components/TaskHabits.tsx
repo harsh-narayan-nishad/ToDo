@@ -144,7 +144,7 @@ export function TaskHabits({ refreshKey, onlyDone, hideDone = false, onChanged, 
         )}
       </h2>
       {error && <p className="mb-2 text-sm text-accent-extreme" role="alert">{error}</p>}
-      <ul className="flex flex-col gap-3 md:gap-0 md:divide-y md:divide-overlay/10 md:border md:border-overlay/10 md:bg-canvas-raised">
+      <ul data-reveal-list="" className="flex flex-col gap-3 md:gap-0 md:divide-y md:divide-overlay/10 md:border md:border-overlay/10 md:bg-canvas-raised">
         {showSleep && sleep && (
           <li className="pw-card flex items-center gap-4 px-4 py-4 sm:px-5 max-md:gap-3 max-md:rounded-[28px] max-md:bg-canvas-raised max-md:p-3 max-md:pr-3.5">
             <span className="grid shrink-0 place-items-center max-md:h-14 max-md:w-14 max-md:rounded-full max-md:bg-canvas"><Moon className="h-6 w-6 shrink-0 text-ink-muted" aria-hidden /></span>

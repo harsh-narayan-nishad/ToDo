@@ -95,7 +95,7 @@ async function request<T>(path: string, opts: Options = {}, retried = false): Pr
 }
 
 /** What the person is studying for (chosen on their Profile): engineering gets coding contests, neet gets NEET syllabus suggestions. */
-export type Track = "engineering" | "neet";
+export type Track = "engineering" | "neet" | "upsc";
 export interface User { id: string; name: string; username: string; email: string; avatarUrl?: string | null; track?: Track | null }
 
 /** Saves what the person is studying for (null = neither); returns the updated account. */

@@ -23,6 +23,7 @@ import { api, ApiError, logout, session, type User } from "@/lib/api";
 import { today } from "@/lib/days";
 import { cn } from "@/lib/utils";
 import { isEngineeringStudent, isNeetAspirant } from "@/lib/neetSyllabus";
+import { usePageReveal } from "@/lib/pageReveal";
 import { isPremium, useWallet } from "@/lib/coins";
 
 type Tab = "tasks" | "history" | "habits" | "profile" | "calendar" | "docs" | "goals" | "review" | "overdue";
@@ -163,6 +164,8 @@ export function TodoApp() {
    * and sheets (portals) never switch tabs. The page moves with `left` (not a transform), so fixed buttons stay put.
    */
   const mainRef = useRef<HTMLElement>(null);
+  /** One scroll effect for every section's lists (tasks, goals, habits …), not one per list. */
+  usePageReveal(mainRef, !checking && !!user);
   const pagesRef = useRef<HTMLDivElement>(null);
   /** The next section, drawn beside the open one while a swipe is under way (`top`: lined up with the screen's top). */
   const [peek, setPeek] = useState<{ tab: Tab; dir: 1 | -1; top: number } | null>(null);

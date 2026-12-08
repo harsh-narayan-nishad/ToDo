@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertCircle, Bell, CalendarClock, CheckCheck, Flame, Moon, Sprout, Trophy, X } from "lucide-react";
 import { addDays, clock, dayLabel, today } from "@/lib/days";
@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { TabIcon } from "@/components/TabIcons";
 
 type Tone = "red" | "amber" | "blue" | "neutral";
-interface Note { id: string; tone: Tone; icon: typeof Bell; message: string; detail: string; tab: "tasks" | "habits" }
+interface Note { id: string; tone: Tone; icon: typeof Bell; message: string; detail: string; tab: "tasks" | "habits"; /** Shown at the card's top right, like "2 days ago". */ time: string }
 
 const TONE: Record<Tone, string> = {
   red: "bg-accent-extreme/15 text-accent-extreme",
@@ -30,6 +30,11 @@ function saveSeen(s: { read: string[]; gone: string[] }) {
 }
 /** "yesterday", "today", or "Wed 18 Nov" (only the relative words in lower case). */
 const when = (day: string, now: string) => { const l = dayLabel(day, now); return /^(Today|Yesterday|Tomorrow)$/.test(l) ? l.toLowerCase() : l; };
+/** "today", "yesterday", "3 days ago", or the date once it is more than a week back. */
+const ago = (day: string, now: string) => {
+  const n = Math.round((Date.parse(`${now}T00:00:00Z`) - Date.parse(`${day}T00:00:00Z`)) / 86_400_000);
+  return n <= 0 ? "today" : n === 1 ? "yesterday" : n <= 7 ? `${n} days ago` : dayLabel(day, now);
+};
 const names = (hs: Habit[]) => (hs.length <= 3 ? hs.map((h) => h.name).join(", ") : `${hs.slice(0, 3).map((h) => h.name).join(", ")} and ${hs.length - 3} more`);
 
 /** What deserves a notification right now, from the tasks and habits (nothing is sent to the server). */
@@ -39,14 +44,14 @@ function build(tasks: Task[], habits: Habit[], index: EntryIndex, now: string, m
 
   // Missed tasks: past their due day and not done (past days are locked).
   for (const t of open.filter((t) => t.dueDay < now).sort((a, b) => b.dueDay.localeCompare(a.dueDay))) {
-    out.push({ id: `missed-${t.id}`, tone: "red", icon: AlertCircle, message: `Missed: ${t.title}`, detail: `Was due ${when(t.dueDay, now)} · not done`, tab: "tasks" });
+    out.push({ id: `missed-${t.id}`, tone: "red", icon: AlertCircle, message: `Missed: ${t.title}`, detail: `Was due ${when(t.dueDay, now)} · not done`, tab: "tasks", time: ago(t.dueDay, now) });
   }
   // Today's tasks: starting within the hour first, then the rest still to do.
   for (const t of open.filter((t) => t.startDay <= now && t.dueDay >= now)) {
     const at = t.startTime && t.startDay === now ? Number(t.startTime.slice(0, 2)) * 60 + Number(t.startTime.slice(3, 5)) : null;
     const soon = at !== null && at >= minutes && at - minutes <= 60;
     const planned = t.startTime && t.endTime ? `${clock(t.startTime)} – ${clock(t.endTime)}` : t.dueDay === now ? "today" : `until ${when(t.dueDay, now)}`;
-    out.push({ id: `today-${now}-${t.id}${soon ? "-soon" : ""}`, tone: soon ? "amber" : "blue", icon: CalendarClock, message: soon ? `Starts soon: ${t.title}` : `Due ${t.dueDay === now ? "today" : "soon"}: ${t.title}`, detail: soon ? `At ${clock(t.startTime!)}` : `Planned ${planned}`, tab: "tasks" });
+    out.push({ id: `today-${now}-${t.id}${soon ? "-soon" : ""}`, tone: soon ? "amber" : "blue", icon: CalendarClock, message: soon ? `Starts soon: ${t.title}` : `Due ${t.dueDay === now ? "today" : "soon"}: ${t.title}`, detail: soon ? `At ${clock(t.startTime!)}` : `Planned ${planned}`, tab: "tasks", time: soon ? (at! - minutes < 1 ? "now" : `in ${at! - minutes} min`) : "today" });
   }
 
   const active = habits.filter((h) => !h.archived);
@@ -58,16 +63,16 @@ function build(tasks: Task[], habits: Habit[], index: EntryIndex, now: string, m
   // Streaks at risk: a habit with a streak of 2+ days that is not done yet today.
   for (const h of others) {
     const s = currentStreak(h, index.get(h.id), now);
-    if (s >= 2) out.push({ id: `streak-${now}-${h.id}`, tone: "amber", icon: Flame, message: `Keep your ${s}-day streak: ${h.name}`, detail: "Not done yet today", tab: "habits" });
+    if (s >= 2) out.push({ id: `streak-${now}-${h.id}`, tone: "amber", icon: Flame, message: `Keep your ${s}-day streak: ${h.name}`, detail: "Not done yet today", tab: "habits", time: "today" });
   }
-  if (others.length) out.push({ id: `habits-${now}-${others.length}`, tone: "neutral", icon: Sprout, message: `${others.length} habit${others.length === 1 ? "" : "s"} left today`, detail: names(others), tab: "habits" });
-  else if (todays.length) out.push({ id: `habits-done-${now}`, tone: "blue", icon: Trophy, message: `All ${todays.length} habit${todays.length === 1 ? "" : "s"} done today`, detail: "Nice work. Your streaks are safe.", tab: "habits" });
-  if (sleep) out.push({ id: `sleep-${now}`, tone: "neutral", icon: Moon, message: "Log last night's sleep", detail: "Bed and wake time", tab: "habits" });
+  if (others.length) out.push({ id: `habits-${now}-${others.length}`, tone: "neutral", icon: Sprout, message: `${others.length} habit${others.length === 1 ? "" : "s"} left today`, detail: names(others), tab: "habits", time: "today" });
+  else if (todays.length) out.push({ id: `habits-done-${now}`, tone: "blue", icon: Trophy, message: `All ${todays.length} habit${todays.length === 1 ? "" : "s"} done today`, detail: "Nice work. Your streaks are safe.", tab: "habits", time: "today" });
+  if (sleep) out.push({ id: `sleep-${now}`, tone: "neutral", icon: Moon, message: "Log last night's sleep", detail: "Bed and wake time", tab: "habits", time: "today" });
 
   // Habits missed yesterday (planned, not done, not skipped).
   const y = addDays(now, -1);
   const missedY = active.filter((h) => isPlanned(h, y) && !isSkipped(index.get(h.id)?.get(y)) && !isDone(h, index.get(h.id)?.get(y)));
-  if (missedY.length) out.push({ id: `habits-missed-${y}`, tone: "red", icon: AlertCircle, message: `Missed yesterday: ${missedY.length} habit${missedY.length === 1 ? "" : "s"}`, detail: names(missedY), tab: "habits" });
+  if (missedY.length) out.push({ id: `habits-missed-${y}`, tone: "red", icon: AlertCircle, message: `Missed yesterday: ${missedY.length} habit${missedY.length === 1 ? "" : "s"}`, detail: names(missedY), tab: "habits", time: "yesterday" });
   return out;
 }
 
@@ -84,9 +89,7 @@ export function NotificationBell({ refreshKey, onNavigate, tab = false }: { refr
   const [open, setOpen] = useState(false);
   const [tick, setTick] = useState(0);
   const button = useRef<HTMLButtonElement>(null);
-  const panel = useRef<HTMLDivElement>(null);
-  const dim = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number; width: number } | null>(null);
+  const column = useRef<HTMLDivElement>(null);
 
   useEffect(() => setSeen(loadSeen()), []);
   const load = useCallback(async () => {
@@ -111,27 +114,16 @@ export function NotificationBell({ refreshKey, onNavigate, tab = false }: { refr
   const clear = (id: string) => update({ read: seen.read, gone: [...seen.gone, id] });
   const clearAll = () => update({ read: seen.read, gone: [...new Set([...seen.gone, ...notes.map((n) => n.id)])] });
 
-  const place = () => {
-    const r = button.current?.getBoundingClientRect();
-    if (!r) return;
-    const width = Math.min(360, window.innerWidth - 24);
-    const left = Math.max(12, Math.min(r.right - width, window.innerWidth - width - 12));
-    // In the bottom tab bar: open above it.
-    setPos(r.top > window.innerHeight / 2 ? { bottom: window.innerHeight - r.top + 8, width, left } : { top: r.bottom + 8, width, left });
-  };
-  useLayoutEffect(() => { if (open) place(); }, [open]);
   useEffect(() => {
     if (!open) return;
     void load();
-    const onDown = (e: PointerEvent) => {
-      if (e.target === dim.current) return; // the dim layer closes on its own click, so the tap reaches nothing underneath
-      if (!panel.current?.contains(e.target as Node) && !button.current?.contains(e.target as Node)) setOpen(false);
-    };
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
-    window.addEventListener("resize", place);
-    return () => { document.removeEventListener("pointerdown", onDown); document.removeEventListener("keydown", onKey); window.removeEventListener("resize", place); };
+    // The page behind stays still while the centre is open.
+    const html = document.documentElement;
+    const overflow = html.style.overflow;
+    html.style.overflow = "hidden";
+    return () => { document.removeEventListener("keydown", onKey); html.style.overflow = overflow; };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
@@ -154,50 +146,64 @@ export function NotificationBell({ refreshKey, onNavigate, tab = false }: { refr
         )}
       </button>
       )}
-      {open && pos && createPortal(
-        <>
-        {/* The page behind dims (no blur) so it does not distract; a tap there only closes the panel. */}
-        <div ref={dim} className="notif-dim fade-in fixed inset-0 z-[115]" aria-hidden onClick={() => setOpen(false)} />
-        // A bold title, and each notification on its own card.
-        <div ref={panel} data-tour="alerts-panel" role="dialog" aria-label="Notifications" className="pw-notif-backdrop glass-in fixed z-[120] overflow-hidden rounded-[26px] p-2.5 shadow-themed"
-          style={{ top: pos.top, bottom: pos.bottom, left: pos.left, width: pos.width }}>
-          <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-2.5 pt-1">
-            <span className="text-[20px] font-semibold tracking-[-0.01em] text-ink">Notifications</span>
-            <span className="flex items-center gap-1.5">
-              {unread > 0 && (
-                <button type="button" onClick={markAll} className="pw-notif flex items-center gap-1 rounded-full px-3 py-1 text-[13px] font-medium text-ink-muted active:scale-95">
-                  <CheckCheck className="h-3.5 w-3.5" /> Mark all read
-                </button>
-              )}
-              {notes.length > 0 && (
-                <button type="button" onClick={clearAll} className="pw-notif flex items-center gap-1 rounded-full px-3 py-1 text-[13px] font-medium text-[#F2453D] active:scale-95">
-                  <X className="h-3.5 w-3.5" strokeWidth={2.5} /> Clear all
-                </button>
-              )}
-            </span>
-          </div>
-          <div className="flex max-h-[min(26rem,70vh)] flex-col gap-2 overflow-y-auto">
-            {notes.length === 0 ? <p className="pw-notif rounded-[18px] px-4 py-6 text-center text-[15px] text-ink-muted">You're all caught up.</p> : notes.map((n) => {
-              const Icon = n.icon;
-              const read = seen.read.includes(n.id);
-              return (
-                <SwipeToClear key={n.id} onClear={() => clear(n.id)} className={cn("pw-notif relative flex items-start gap-3 rounded-[18px] p-3 pr-10", read && "opacity-70")}>
-                  <button type="button" onClick={() => { update({ ...seen, read: [...new Set([...seen.read, n.id])] }); setOpen(false); onNavigate(n.tab); }} className="flex min-w-0 flex-1 items-start gap-3 text-left">
-                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-[9px] text-white" style={{ backgroundColor: TILE[n.tone] }}><Icon className="h-[18px] w-[18px]" strokeWidth={2} /></span>
-                    <span className="min-w-0 flex-1">
-                      <span className={cn("block break-words text-[15px] leading-snug text-ink", read ? "font-normal" : "font-semibold")}>{n.message}</span>
-                      <span className="mt-0.5 block line-clamp-2 text-[14px] leading-snug text-ink-muted">{n.detail}</span>
-                    </span>
-                    {!read && <span className="sr-only">Unread</span>}
+      {open && createPortal(
+        // Notification Centre, as on a Mac: the whole page behind blurs and darkens; a large title with a round close
+        // button, frosted cards (icon tile, bold title, time at the top right, the text below), and round pills under
+        // them. A tap on the empty space closes it.
+        <div className="nc-backdrop nc-fade fixed inset-0 z-[120]" onClick={(e) => { if (e.target === e.currentTarget || e.target === column.current) setOpen(false); }}>
+          <div ref={column} data-tour="alerts-panel" role="dialog" aria-label="Notification Centre"
+            className="ml-auto flex h-full w-full max-w-[400px] flex-col px-3 pb-4 pt-[max(14px,env(safe-area-inset-top))] sm:pr-4">
+            <div className="nc-slide flex items-center justify-between gap-3 px-1.5 pb-3">
+              <h2 className="text-[26px] font-bold tracking-[-0.015em] text-ink">Notification Centre</h2>
+              <button type="button" onClick={() => setOpen(false)} aria-label="Close" className="nc-pill grid h-8 w-8 shrink-0 place-items-center rounded-full active:scale-95">
+                <X className="h-4 w-4" strokeWidth={2.25} />
+              </button>
+            </div>
+            <div className="-mx-2 -mt-2 flex min-h-0 flex-col gap-2.5 overflow-y-auto px-2 pt-2" style={{ scrollbarWidth: "none" }}>
+              {notes.length === 0
+                ? <p className="nc-slide py-10 text-center text-[15px] font-medium text-ink-faint">No Notifications</p>
+                : notes.map((n, i) => {
+                  const Icon = n.icon;
+                  const read = seen.read.includes(n.id);
+                  return (
+                    <SwipeToClear key={n.id} onClear={() => clear(n.id)} className="nc-slide group relative shrink-0" style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}>
+                      <button type="button" onClick={() => { update({ ...seen, read: [...new Set([...seen.read, n.id])] }); setOpen(false); onNavigate(n.tab); }}
+                        className={cn("nc-card flex w-full items-start gap-3.5 rounded-[22px] px-4 py-3.5 text-left transition-opacity", read && "opacity-75")}>
+                        <span className="nc-tile mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-[10px] text-white" style={{ backgroundColor: TILE[n.tone] }}>
+                          <Icon className="h-[22px] w-[22px]" strokeWidth={2} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-baseline gap-2">
+                            <span className={cn("min-w-0 flex-1 truncate text-[15px] leading-snug text-ink", read ? "font-medium" : "font-semibold")}>{n.message}</span>
+                            <span className="shrink-0 text-[13px] text-ink-faint">{n.time}</span>
+                          </span>
+                          <span className="mt-0.5 block line-clamp-3 text-[15px] leading-snug text-ink/85">{n.detail}</span>
+                          {!read && <span className="sr-only">Unread</span>}
+                        </span>
+                      </button>
+                      {/* Clear: a small round × on the card's top left corner, shown on hover (swipe on touch screens). */}
+                      <button type="button" onClick={() => clear(n.id)} aria-label="Clear notification"
+                        className="nc-pill absolute -left-1.5 -top-1.5 grid h-6 w-6 place-items-center rounded-full opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100">
+                        <X className="h-3 w-3" strokeWidth={2.75} />
+                      </button>
+                    </SwipeToClear>
+                  );
+                })}
+            </div>
+            {notes.length > 0 && (
+              <div className="nc-slide flex shrink-0 items-center justify-center gap-2 pt-4">
+                {unread > 0 && (
+                  <button type="button" onClick={markAll} className="nc-pill flex h-9 items-center gap-1.5 rounded-full px-4 text-[14px] font-medium active:scale-95">
+                    <CheckCheck className="h-4 w-4" /> Mark all read
                   </button>
-                  <button type="button" onClick={() => clear(n.id)} aria-label="Clear notification"
-                    className="absolute right-2.5 top-2.5 grid h-6 w-6 place-items-center rounded-full bg-overlay/10 text-ink-muted active:scale-95"><X className="h-3 w-3" strokeWidth={2.5} /></button>
-                </SwipeToClear>
-              );
-            })}
+                )}
+                <button type="button" onClick={clearAll} aria-label="Clear all" title="Clear all" className="nc-pill grid h-9 w-9 place-items-center rounded-full active:scale-95">
+                  <X className="h-4 w-4" strokeWidth={2.25} />
+                </button>
+              </div>
+            )}
           </div>
-        </div>
-        </>,
+        </div>,
         document.body,
       )}
     </>
@@ -208,7 +214,7 @@ export function NotificationBell({ refreshKey, onNavigate, tab = false }: { refr
  * A notification card that is swiped away to clear it: drag it left or right past about a third of its width and it
  * slides off; less, and it springs back. Up and down still scroll the list, and a swipe never counts as a tap.
  */
-function SwipeToClear({ onClear, className, children }: { onClear: () => void; className?: string; children: React.ReactNode }) {
+function SwipeToClear({ onClear, className, style: css, children }: { onClear: () => void; className?: string; style?: React.CSSProperties; children: React.ReactNode }) {
   const el = useRef<HTMLDivElement>(null);
   const g = useRef<{ x: number; y: number; dx: number; lock: "x" | "y" | null } | null>(null);
   const swiped = useRef(false);
@@ -231,7 +237,7 @@ function SwipeToClear({ onClear, className, children }: { onClear: () => void; c
     } else style("", "", 220);
   };
   return (
-    <div ref={el} className={className} style={{ touchAction: "pan-y" }}
+    <div ref={el} className={className} style={{ ...css, touchAction: "pan-y" }}
       onPointerDown={(e) => {
         if (e.pointerType === "mouse" && e.button !== 0) return;
         g.current = { x: e.clientX, y: e.clientY, dx: 0, lock: null };

@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { todoApi } from "@/lib/todo";
 
 /**
  * The Pacewise calendar's events (Pacewise lib/calendar/events.ts + its calendarApi), for To-do's copy of the calendar.
@@ -12,6 +13,8 @@ export interface CalendarEventInput { title?: string; start?: string; end?: stri
 const path = (id: string) => `/calendar/events/${encodeURIComponent(id)}`;
 
 export async function loadEvents(_userId: string): Promise<CalendarItem[]> {
+  // Contest tasks the server added or removed on its own make the kept copy stale: checked first (cheap; never fails the calendar).
+  await todoApi.contests().catch(() => undefined);
   return api<CalendarItem[]>("/calendar/events");
 }
 export async function addEvent(_userId: string, input: CalendarEventInput & { title: string; start: string; end: string }): Promise<CalendarItem> {

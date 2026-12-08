@@ -14,13 +14,14 @@ import { cn } from "@/lib/utils";
  * Triggers: GlassDropdown (a wide glass button showing the value), RoundMenuButton (a small round glass ⌄),
  * and CellSelect (a plain spreadsheet cell showing the value).
  */
-export interface DropdownItem { id: string; label: string; meta?: string; /** An icon in place of the check (action menus). */ icon?: typeof Check; /** Shown in red (e.g. Delete). */ danger?: boolean }
+export interface DropdownItem { id: string; label: string; meta?: string; /** An icon in place of the check (action menus). */ icon?: typeof Check; /** Shown in red (e.g. Delete). */ danger?: boolean;
+  /** Pull-down style: a control of its own on the row's right (e.g. a priority), beside the row's button, not inside it. */ extra?: import("react").ReactNode }
 /** `title` "" = a group without a heading. */
 export interface DropdownGroup { title: string; items: DropdownItem[] }
 
 type Pos = { left: number; width: number; maxHeight: number; top?: number; bottom?: number; /** where the button is */ a: { top: number; left: number; width: number; height: number } };
 
-export function DropdownMenu({ anchor, groups, value, onSelect, onClose, label, minWidth = 0, soft = false, ghost, backdrop = true, keepOpen = false }: {
+export function DropdownMenu({ anchor, groups, value, onSelect, onClose, label, minWidth = 0, soft = false, ghost, backdrop = true, keepOpen = false, submenu = false }: {
   anchor: React.RefObject<HTMLElement>; groups: DropdownGroup[]; value: string; onSelect: (id: string) => void; onClose: () => void; label: string; minWidth?: number;
   /** A pull-down menu: rounded frosted panel, full-width rows with thin separators, a tick on the chosen one. */
   soft?: boolean;
@@ -28,6 +29,8 @@ export function DropdownMenu({ anchor, groups, value, onSelect, onClose, label, 
   ghost?: React.ReactNode;
   /** Pull-down style: false = no dimmed, blurred screen behind (the page stays clearly visible). */
   backdrop?: boolean;
+  /** A menu opened from inside another menu's row (e.g. a priority): a click in it does not close the menu underneath. */
+  submenu?: boolean;
   /** true = picking an item leaves the menu open (on / off switches); a click outside or Escape still closes it. */
   keepOpen?: boolean;
 }) {
@@ -55,6 +58,8 @@ export function DropdownMenu({ anchor, groups, value, onSelect, onClose, label, 
     const onDown = (e: PointerEvent) => {
       // the backdrop and the button's copy close on their own click, so the tap goes nowhere else
       if ((backdropRef.current && e.target === backdropRef.current) || ghostRef.current?.contains(e.target as Node)) return;
+      // a submenu opened from this menu belongs to it: a click there is not "outside"
+      if (!submenu && (e.target as Element | null)?.closest?.("[data-submenu]")) return;
       if (!menu.current?.contains(e.target as Node) && !anchor.current?.contains(e.target as Node)) onClose();
     };
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopImmediatePropagation(); onClose(); anchor.current?.focus(); } };
@@ -92,7 +97,7 @@ export function DropdownMenu({ anchor, groups, value, onSelect, onClose, label, 
     {soft && ghost && (
       <div ref={ghostRef} className="fixed z-[158] cursor-pointer" style={pos.a} aria-hidden onClick={onClose}>{ghost}</div>
     )}
-    <div ref={menu} role="listbox" aria-label={label} onKeyDown={onMenuKey}
+    <div ref={menu} role="listbox" aria-label={label} onKeyDown={onMenuKey} data-submenu={submenu ? "" : undefined}
       className={soft ? "pw-menu glass-in fixed z-[160] overflow-hidden rounded-[14px]" : "glass-in fixed z-[160] overflow-hidden rounded-none border border-overlay/10 bg-canvas-raised shadow-themed"}
       style={{ top: pos.top, bottom: pos.bottom, left: pos.left, width: pos.width }}>
       <div className={cn("overflow-y-auto", !soft && "py-1")} style={{ maxHeight: pos.maxHeight }}>
@@ -101,16 +106,26 @@ export function DropdownMenu({ anchor, groups, value, onSelect, onClose, label, 
             {g.title && <p className={soft ? "px-4 pb-1 pt-2.5 text-[13px] text-ink-muted" : "px-4 pb-1.5 pt-2 text-xs uppercase tracking-wide text-ink-muted"}>{g.title}</p>}
             {g.items.map((it, ii) => {
               const on = it.id === value;
-              if (soft) return (
-                <button key={it.id || "none"} type="button" role="option" aria-selected={on} onClick={() => { onSelect(it.id); if (!keepOpen) { onClose(); anchor.current?.focus(); } }}
-                  className={cn("flex w-full items-center gap-2.5 px-4 py-[11px] text-left text-[16px] outline-none transition-colors active:bg-overlay/[0.08] focus-visible:bg-overlay/[0.07]", ii < g.items.length - 1 && "border-b border-overlay/10", it.danger ? "text-[#F2453D]" : "text-ink")}>
-                  {/* action items (with an icon, shown on the right) need no tick column */}
-                  {!it.icon && <Check className={cn("h-4 w-4 shrink-0", on ? "opacity-100" : "opacity-0")} strokeWidth={2.5} aria-hidden />}
-                  <span className="flex-1 truncate">{it.label}</span>
-                  {it.meta && <span className="shrink-0 text-[15px] tabular-nums text-ink-faint">{it.meta}</span>}
-                  {it.icon && <it.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} aria-hidden />}
-                </button>
-              );
+              if (soft) {
+                const row = (
+                  <button key={it.id || "none"} type="button" role="option" aria-selected={on} onClick={() => { onSelect(it.id); if (!keepOpen) { onClose(); anchor.current?.focus(); } }}
+                    className={cn("flex w-full items-center gap-2.5 px-4 py-[11px] text-left text-[16px] outline-none transition-colors active:bg-overlay/[0.08] focus-visible:bg-overlay/[0.07]", !it.extra && ii < g.items.length - 1 && "border-b border-overlay/10", it.extra && "min-w-0 flex-1 pr-2", it.danger ? "text-[#F2453D]" : "text-ink")}>
+                    {/* action items (with an icon, shown on the right) need no tick column */}
+                    {!it.icon && <Check className={cn("h-4 w-4 shrink-0", on ? "opacity-100" : "opacity-0")} strokeWidth={2.5} aria-hidden />}
+                    <span className="flex-1 truncate">{it.label}</span>
+                    {it.meta && <span className="shrink-0 text-[15px] tabular-nums text-ink-faint">{it.meta}</span>}
+                    {it.icon && <it.icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} aria-hidden />}
+                  </button>
+                );
+                if (!it.extra) return row;
+                // A row with its own control: the row's button, then the control, side by side under one hairline.
+                return (
+                  <div key={it.id || "none"} className={cn("flex items-center", ii < g.items.length - 1 && "border-b border-overlay/10")}>
+                    {row}
+                    <div className="shrink-0 pr-3">{it.extra}</div>
+                  </div>
+                );
+              }
               return (
                 <button key={it.id || "none"} type="button" role="option" aria-selected={on} onClick={() => { onSelect(it.id); if (!keepOpen) { onClose(); anchor.current?.focus(); } }}
                   className={cn("flex w-full items-center gap-3 px-4 py-2 text-left text-sm normal-case tracking-normal outline-none transition-colors focus-visible:bg-overlay/[0.07]", on ? "bg-ink text-canvas" : it.danger ? "text-accent-extreme" : "text-ink")}>
@@ -131,8 +146,10 @@ export function DropdownMenu({ anchor, groups, value, onSelect, onClose, label, 
 }
 
 /** A wide liquid glass button showing the chosen value, with the menu exactly as wide as the button. */
-export function GlassDropdown({ value, display, groups, onSelect, label, className, soft = false, keepOpen = false }: {
+export function GlassDropdown({ value, display, groups, onSelect, label, className, soft = false, keepOpen = false, menuMinWidth = 240 }: {
   value: string; display: string; groups: DropdownGroup[]; onSelect: (id: string) => void; label: string; className?: string;
+  /** Pull-down style: the menu's least width (wider for rows with a control of their own). */
+  menuMinWidth?: number;
   /** Picking an item leaves the menu open. */
   keepOpen?: boolean;
   /** Pull-down look: a pill button and a pull-down menu (phones' To do filter). */
@@ -147,7 +164,7 @@ export function GlassDropdown({ value, display, groups, onSelect, label, classNa
         <span className="truncate">{display}</span>
         <ChevronDown className={cn("h-4 w-4 shrink-0 text-white/85 transition-transform duration-200", open && "rotate-180")} strokeWidth={2.25} aria-hidden />
       </button>
-      {open && <DropdownMenu soft keepOpen={keepOpen} anchor={trigger} groups={groups} value={value} onSelect={onSelect} onClose={() => setOpen(false)} label={label} minWidth={240}
+      {open && <DropdownMenu soft keepOpen={keepOpen} anchor={trigger} groups={groups} value={value} onSelect={onSelect} onClose={() => setOpen(false)} label={label} minWidth={menuMinWidth}
         ghost={<span className="flex h-full w-full items-center justify-between gap-2 rounded-full bg-[#3478F6] px-4 text-[15px] font-medium text-white"><span className="truncate">{display}</span><ChevronDown className="h-4 w-4 shrink-0 rotate-180 text-white/85" strokeWidth={2.25} /></span>} />}
     </>
   );

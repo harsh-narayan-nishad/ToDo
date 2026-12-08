@@ -9,6 +9,7 @@ import { FIELD, LABEL } from "@/components/ui";
 import { addDays, longDay, today } from "@/lib/days";
 import { titleProblem } from "@/lib/rules";
 import { createBulk, type BulkResult, type Task } from "@/lib/todo";
+import CallChip, { type CallChipStatus } from "@/components/CallChip";
 import { tourState } from "@/lib/tour";
 import { cn } from "@/lib/utils";
 import { DropdownMenu, type DropdownGroup } from "@/components/GlassDropdown";
@@ -85,6 +86,8 @@ export function TaskPlanner({ onClose, onCreated, neet = false, contests }: { on
     try { localStorage.setItem(PLANNER_DRAFT_KEY, JSON.stringify(save)); } catch { /* storage blocked */ }
   }, [rows, from, to, repeat, picked]);
   const [busy, setBusy] = useState(false);
+  /** Adding several tasks: the progress chip in the footer (running → done, or error with retry). */
+  const [chip, setChip] = useState<CallChipStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<BulkResult | null>(null);
   /** "Custom dates" in the Range menu opens its own small popup with the first and last day. */
@@ -148,12 +151,18 @@ export function TaskPlanner({ onClose, onCreated, neet = false, contests }: { on
       // A row repeating on several days is ONE repeating task (with its days), not a task per day.
       const series = repeating.filter((r) => daysFor(r).length > 1).map((r) => ({ title: r.title.trim(), notes: r.notes.trim(), priority: r.priority, startTime: r.allDay ? null : r.startTime, endTime: r.allDay ? null : r.endTime, goalId: r.goalId || goalId || null, days: daysFor(r) }));
       const singles = [...repeating.filter((r) => daysFor(r).length === 1).map((r) => task(r, daysFor(r)[0])), ...dated.map((r) => task(r, r.day))];
+      const multi = total > 1;
+      if (multi) setChip("running");
       const res = await createBulk(singles, series);
       if (res.created.length) { added.current = true; clearDraft(); onCreated(res.created); }
+      // Several tasks: the chip shows its check for a moment before the planner closes (or shows what was skipped).
+      if (multi) { setChip("done"); await new Promise((r) => setTimeout(r, 750)); }
       if (res.skipped.length === 0) { onClose(); return; }
+      setChip(null);
       setResult(res);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not add the plan.");
+      setChip((c) => (c ? "error" : c));
     } finally {
       setBusy(false);
     }
@@ -258,10 +267,18 @@ export function TaskPlanner({ onClose, onCreated, neet = false, contests }: { on
               </div>
 
               {(problem || error) && <p className="text-sm text-accent-extreme" role="alert">{error ?? problem}</p>}
-              <div className="sticky -bottom-6 -mx-6 -mb-6 flex justify-end gap-2 bg-gradient-to-t from-canvas-raised via-canvas-raised/90 to-transparent px-6 pb-6 pt-8 sm:-bottom-8 sm:-mx-8 sm:-mb-8 sm:px-8 sm:pb-8">
+              <div className="sticky -bottom-6 -mx-6 -mb-6 flex flex-wrap justify-end gap-2 bg-gradient-to-t from-canvas-raised via-canvas-raised/90 to-transparent px-6 pb-6 pt-8 sm:-bottom-8 sm:-mx-8 sm:-mb-8 sm:px-8 sm:pb-8">
+                {/* Adding several tasks: the progress chip (full width above the buttons on phones, on the left beside them on larger screens). */}
+                {chip && (
+                  <div className="flex w-full justify-center sm:mr-auto sm:w-auto sm:justify-start sm:self-center">
+                    <CallChip icon="tasks" name="Adding" argument={`${total} tasks`} status={chip} expectedMs={Math.min(9000, 700 + total * 35)}
+                      size={36} radius={18} color="rgb(var(--ink))" surfaceColor="rgb(var(--overlay) / 0.07)" progressColor="#3478F6" progressOpacity={0.16}
+                      doneColor="#34C759" errorColor="#FF3B30" washOpacity={0.16} shake={6} showTimer onRetry={() => void submit()} />
+                  </div>
+                )}
                 <GlassButton type="button" onClick={onClose} disabled={busy} className="whitespace-nowrap max-sm:flex-1 max-sm:px-4">Cancel</GlassButton>
                 <GlassButton type="button" data-tour="planner-add" onClick={() => void submit()} disabled={busy || !!problem} strong className="whitespace-nowrap max-sm:flex-1 max-sm:px-4">
-                  {busy ? <ButtonWheel /> : <Check className="h-4 w-4" />}{busy ? "Adding…" : `Add ${total} task${total === 1 ? "" : "s"}`}
+                  {busy && !chip ? <ButtonWheel /> : <Check className="h-4 w-4" />}{busy ? "Adding…" : `Add ${total} task${total === 1 ? "" : "s"}`}
                 </GlassButton>
               </div>
             </div>

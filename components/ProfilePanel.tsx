@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PanelLoader } from "@/components/WheelSpinner";
 import { ChevronDown, ChevronRight, Crown, Flame } from "lucide-react";
 import { Card, Stat } from "@/components/ui";
@@ -8,25 +8,33 @@ import { ButtonWheel } from "@/components/WheelSpinner";
 import { coinsApi, isPremium, useWallet, type CoinTxn, type Wallet } from "@/lib/coins";
 import { Heatmap } from "@/components/Heatmap";
 import { setTrack, type User } from "@/lib/api";
-import { Segmented } from "@/components/HabitDialogs";
+import { DropdownMenu } from "@/components/GlassDropdown";
 import { dayLabel, duration, longDay } from "@/lib/days";
 import { todoApi, type HeatDay, type Summary } from "@/lib/todo";
 import { cn } from "@/lib/utils";
 import { goalsApi, type Goal } from "@/lib/goals";
 
 /** Totals and hours worked, all from the server. */
-const TRACK_OPTIONS: { id: "engineering" | "neet" | "none"; label: string; hint: string }[] = [
+type TrackChoice = "engineering" | "neet" | "upsc" | "none";
+/** The segmented control's first two buttons; the third ("Other") opens a menu with UPSC and Other. */
+const TRACK_BUTTONS: { id: TrackChoice; label: string; hint: string }[] = [
   { id: "engineering", label: "Engineering", hint: "Coding contests (LeetCode, Codeforces, AtCoder, CodeChef, GFG) when adding tasks" },
   { id: "neet", label: "NEET", hint: "NEET syllabus suggestions when adding tasks" },
-  { id: "none", label: "Other", hint: "Neither" },
+];
+const OTHER_TRACKS: { id: TrackChoice; label: string }[] = [
+  { id: "upsc", label: "UPSC" },
+  { id: "none", label: "Other" },
 ];
 
 /** What the person is studying for: it decides what Add task offers (coding contests, or NEET syllabus suggestions). */
 function TrackCard({ user, onUser }: { user: User; onUser: (u: User) => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const value = user.track ?? "none";
-  async function pick(id: (typeof TRACK_OPTIONS)[number]["id"]) {
+  const value: TrackChoice = user.track ?? "none";
+  const [menu, setMenu] = useState(false);
+  const otherBtn = useRef<HTMLButtonElement>(null);
+  const otherOn = value === "upsc" || value === "none";
+  async function pick(id: TrackChoice) {
     if (busy || id === value) return;
     setBusy(true);
     setError(null);
@@ -41,11 +49,30 @@ function TrackCard({ user, onUser }: { user: User; onUser: (u: User) => void }) 
         <p className="text-sm text-ink-muted">
           {value === "engineering" ? "Add task shows the Contests menu: upcoming coding contests can be added as tasks."
             : value === "neet" ? "Add task suggests topics from the NEET syllabus."
+            : value === "upsc" ? "Preparing for UPSC."
             : "Choose Engineering for coding contests, or NEET for syllabus suggestions, when adding tasks."}
         </p>
       </div>
       <div className="w-full sm:max-w-md">
-        <Segmented soft label="Studying for" value={value} options={TRACK_OPTIONS} onChange={(v) => void pick(v)} disabled={busy} />
+        <div role="radiogroup" aria-label="Studying for" className="pw-seg flex w-full rounded-[10px] p-[3px]">
+          {TRACK_BUTTONS.map((o) => (
+            <button key={o.id} type="button" role="radio" aria-checked={value === o.id} disabled={busy && value !== o.id} title={o.hint} onClick={() => void pick(o.id)}
+              className={cn("flex-1 whitespace-nowrap rounded-[8px] px-2 py-1.5 text-[14px] font-medium transition-colors disabled:opacity-40", value === o.id ? "pw-seg-on text-ink" : "text-ink-muted")}>
+              {o.label}
+            </button>
+          ))}
+          {/* Other: a menu with UPSC and Other; shows the one chosen. */}
+          <button ref={otherBtn} type="button" role="radio" aria-checked={otherOn} aria-haspopup="listbox" aria-expanded={menu} disabled={busy && !otherOn} onClick={() => setMenu((m) => !m)}
+            className={cn("flex flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-[8px] px-2 py-1.5 text-[14px] font-medium transition-colors disabled:opacity-40", otherOn ? "pw-seg-on text-ink" : "text-ink-muted")}>
+            {value === "upsc" ? "UPSC" : "Other"}
+            <ChevronDown className={cn("h-3.5 w-3.5 transition-transform duration-200", menu && "rotate-180")} strokeWidth={2.25} aria-hidden />
+          </button>
+        </div>
+        {menu && (
+          <DropdownMenu soft backdrop={false} anchor={otherBtn} label="Studying for" value={otherOn ? value : ""} minWidth={160}
+            groups={[{ title: "Studying for", items: OTHER_TRACKS.map((o) => ({ id: o.id, label: o.label })) }]}
+            onSelect={(id) => { setMenu(false); void pick(id as TrackChoice); }} onClose={() => setMenu(false)} />
+        )}
       </div>
       {error && <p className="text-sm text-accent-extreme" role="alert">{error}</p>}
     </Card>

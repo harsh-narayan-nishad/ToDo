@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { WALLPAPER_SCRIPT } from "@/lib/wallpaper";
 
 export const metadata: Metadata = {
   title: "Pacewise To-do",
@@ -15,6 +16,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head>
         {/* Before the page paints: the picked theme, or light on phones, so a phone never flashes dark first. */}
         <script dangerouslySetInnerHTML={{ __html: `try{var c=localStorage.getItem("pacewise-todo-theme-choice");document.documentElement.setAttribute("data-theme",c?c:(matchMedia("(max-width: 767px)").matches?"light":"dark"))}catch(e){}` }} />
+        {/* The wallpaper picked in Profile (Palk's chat background, or your own photo), also before the first paint. */}
+        <script dangerouslySetInnerHTML={{ __html: WALLPAPER_SCRIPT }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" />

@@ -1,10 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { Check, ChevronRight, Compass, History, Maximize, Menu, Minimize, Moon, MoreHorizontal, Palette, Sun, Target, X } from "lucide-react";
+import { Check, ChevronRight, Compass, History, Image as ImageIcon, Maximize, Menu, Minimize, Moon, MoreHorizontal, Palette, Sun, Target, X } from "lucide-react";
 import type { User } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { TabIcon } from "@/components/TabIcons";
+import { WallpaperPicker } from "@/components/WallpaperPicker";
+import { WALLPAPERS, WALLPAPER_EVENT, loadWallpaper } from "@/lib/wallpaper";
 
 /** Settings-style pieces: a rounded group of rows, and one row (coloured icon tile, label, value, chevron or tick). */
 function Group({ title, children }: { title?: string; children: React.ReactNode }) {
@@ -58,7 +60,15 @@ export function HamburgerMenu({ user, light, setLight, onHistory, onSignOut, sec
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
-  const [section, setSection] = useState<"theme" | null>(null);
+  const [section, setSection] = useState<"theme" | "wallpaper" | null>(null);
+  /** The wallpaper's name for its row ("Doodles", "Your photo" …), kept current when it changes. */
+  const [wallpaper, setWallpaper] = useState("Doodles");
+  useEffect(() => {
+    const sync = () => { const id = loadWallpaper().id; setWallpaper(WALLPAPERS.find((w) => w.id === id)?.name ?? "Doodles"); };
+    sync();
+    window.addEventListener(WALLPAPER_EVENT, sync);
+    return () => window.removeEventListener(WALLPAPER_EVENT, sync);
+  }, []);
   useEffect(() => setMounted(true), []);
 
   /** Full screen: the whole app, where the browser allows it (not iPhone Safari, so the row is hidden there). */
@@ -180,13 +190,18 @@ export function HamburgerMenu({ user, light, setLight, onHistory, onSignOut, sec
                 {onNewGoal && <Row icon={Target} tint="#FF9500" label="New goal" mark="none" onClick={() => { close(); onNewGoal(); }} />}
                 <Row icon={History} tint="#F59A23" label="History" onClick={() => { onHistory(); close(); }} />
                 {canFull && <Row icon={full || keepFull ? Minimize : Maximize} tint="#3478F6" label="Full screen" value={full || keepFull ? "On" : "Off"} mark="none" onClick={() => { toggleFull(); close(); }} />}
-                <Row icon={Palette} tint="#6A5AE0" label="Theme" value={light ? "Light" : "Dark"} expanded={section === "theme"} last={section !== "theme"}
+                <Row icon={Palette} tint="#6A5AE0" label="Theme" value={light ? "Light" : "Dark"} expanded={section === "theme"}
                   onClick={() => setSection(section === "theme" ? null : "theme")} />
                 {section === "theme" && ([[true, "Light", Sun], [false, "Dark", Moon]] as const).map(([isLight, label, Icon], i) => (
                   <div key={label} className="pl-11">
                     <Row icon={Icon} tint={isLight ? "#F4C430" : "#64676E"} label={label} mark={light === isLight ? "check" : "none"} last={i === 1} onClick={() => setLight(isLight)} />
                   </div>
                 ))}
+                {section === "theme" && <div className="border-b border-overlay/10" />}
+                {/* Wallpaper: Palk's chat backgrounds or your own photo (the same picker as in Profile). */}
+                <Row icon={ImageIcon} tint="#00A6B4" label="Wallpaper" value={wallpaper} expanded={section === "wallpaper"} last={section !== "wallpaper"}
+                  onClick={() => setSection(section === "wallpaper" ? null : "wallpaper")} />
+                {section === "wallpaper" && <WallpaperPicker className="border-t border-overlay/10 px-4 pb-4 pt-3.5" />}
               </Group>
 
               <Group>

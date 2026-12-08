@@ -15,10 +15,10 @@ export const CACHE_MS = 6 * 60 * 60 * 1000;
 
 /**
  * Reads that are cached: tasks, habits and check-ins, profile, history, entries, the calendar,
- * the gold-coin wallet, and the contest sync (which the server also runs when it is read: so it runs at most every 6 hours).
+ * and the gold-coin wallet. The contest status is read fresh each time (see noteContestChange).
  */
 // The signed-in account (/auth/me) is not cached: what it says (e.g. the Studying-for track) can change elsewhere and must show at once.
-const CACHEABLE = [/^\/todo\/goals$/, /^\/todo\/goals\/[^/]+\/report$/, /^\/todo\/coins$/, /^\/todo\/contests$/, /^\/todo\/tasks$/, /^\/todo\/habits$/, /^\/todo\/habits\/entries$/, /^\/todo\/summary$/, /^\/todo\/logs$/, /^\/todo\/days\/[^/]+$/, /^\/todo\/entries$/, /^\/calendar\/events$/];
+const CACHEABLE = [/^\/todo\/goals$/, /^\/todo\/goals\/[^/]+\/report$/, /^\/todo\/coins$/, /^\/todo\/tasks$/, /^\/todo\/habits$/, /^\/todo\/habits\/entries$/, /^\/todo\/summary$/, /^\/todo\/logs$/, /^\/todo\/days\/[^/]+$/, /^\/todo\/entries$/, /^\/calendar\/events$/];
 export const cacheable = (path: string) => CACHEABLE.some((r) => r.test(path));
 
 interface Slot { at: number; day: string; data: string }
@@ -97,6 +97,22 @@ const pathOf = (k: string) => k.split("?")[0];
 const queryOf = (k: string) => new URLSearchParams(k.split("?")[1] ?? "");
 /** Server-computed reads that any To-do change can affect. */
 const derived = (k: string) => /^\/todo\/(summary|logs|days\/|entries)/.test(k);
+
+/**
+ * Contest tasks are also added and removed by the server on its own (its watcher, every few hours). The contest status
+ * says when that last happened; when it is newer than what this device has seen, the task list, the calendar and what
+ * depends on them are read again. Returns true when they were marked stale. Kept with the cache (cleared on sign-in).
+ */
+const CONTESTS_SEEN = "#contestsChangedAt";
+export function noteContestChange(changedAt: number): boolean {
+  const s = store();
+  const seen = Number(s[CONTESTS_SEEN]?.data ?? 0);
+  if (!changedAt || changedAt <= seen) return false;
+  drop((k) => pathOf(k) === "/todo/tasks" || derived(k) || pathOf(k) === "/calendar/events" || pathOf(k).startsWith("/todo/goals"));
+  s[CONTESTS_SEEN] = { at: Date.now(), day: "", data: String(changedAt) };
+  persist();
+  return true;
+}
 
 /** After a successful save: update the cached copies from the server's reply (or mark them stale). */
 export function cacheAfterWrite(method: string, path: string, body: unknown, result: unknown) {

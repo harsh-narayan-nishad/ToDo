@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { ButtonWheel } from "@/components/WheelSpinner";
 import LiquidGlass from "@/components/LiquidGlass";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 
 // Same look as the main app: pill buttons, underlined fields, soft raised cards.
 type Variant = "primary" | "ghost" | "outline" | "danger";
@@ -84,11 +84,17 @@ function PageButton({ label, disabled, onClick, children }: { label: string; dis
   );
 }
 
-/** Confirmation popup. `reason` = ask for a note (required when `reasonRequired`). */
-export function ConfirmDialog({ title, body, confirmLabel, danger, reason, reasonRequired, onConfirm, onClose }: {
-  title: string; body?: string; confirmLabel: string; danger?: boolean; reason?: boolean; reasonRequired?: boolean;
-  onConfirm: (reason: string) => Promise<void>; onClose: () => void;
+/**
+ * Confirmation popup. `reason` = ask for a note (required when `reasonRequired`). `checkbox` = an option under the
+ * message (as in Palk's delete dialog); its state goes to onConfirm, and `body` can follow it.
+ */
+export function ConfirmDialog({ title, body, confirmLabel, danger, reason, reasonRequired, checkbox, onConfirm, onClose }: {
+  title: string; body?: string | ((checked: boolean) => string); confirmLabel: string; danger?: boolean; reason?: boolean; reasonRequired?: boolean;
+  checkbox?: { label: string; hint?: string; initial?: boolean };
+  onConfirm: (reason: string, checked: boolean) => Promise<void>; onClose: () => void;
 }) {
+  const [checked, setChecked] = useState(checkbox?.initial ?? false);
+  const message = typeof body === "function" ? body(checked) : body;
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -104,7 +110,7 @@ export function ConfirmDialog({ title, body, confirmLabel, danger, reason, reaso
     if (reasonRequired && text.trim().length < 3) { setError("Please give a short reason."); return; }
     setBusy(true);
     setError(null);
-    try { await onConfirm(text.trim()); onClose(); } catch (e) { setError(e instanceof Error ? e.message : "Failed"); setBusy(false); }
+    try { await onConfirm(text.trim(), checked); onClose(); } catch (e) { setError(e instanceof Error ? e.message : "Failed"); setBusy(false); }
   }
 
   // An iOS-style alert: a small rounded card in the middle, the title and message centred, and two buttons side by
@@ -115,7 +121,20 @@ export function ConfirmDialog({ title, body, confirmLabel, danger, reason, reaso
       <div className="pw-notif glass-in w-full max-w-[320px] overflow-hidden rounded-[20px] text-center shadow-themed">
         <div className="px-5 pb-4 pt-5">
           <h2 className="text-[17px] font-semibold leading-snug text-ink">{title}</h2>
-          {body && <p className="mt-1.5 text-[13px] leading-snug text-ink-muted">{body}</p>}
+          {message && <p className="mt-1.5 text-[13px] leading-snug text-ink-muted">{message}</p>}
+          {checkbox && (
+            <button type="button" role="checkbox" aria-checked={checked} disabled={busy} onClick={() => setChecked((v) => !v)}
+              className="mt-4 flex w-full items-start gap-3 text-left disabled:opacity-60">
+              <span className={cn("mt-px grid h-[22px] w-[22px] shrink-0 place-items-center rounded-[7px] border-2 transition-colors",
+                checked ? "border-[#FF3B30] bg-[#FF3B30] text-white" : "border-overlay/30")}>
+                {checked && <Check className="h-3.5 w-3.5" strokeWidth={3.2} />}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[15px] font-medium leading-tight text-ink">{checkbox.label}</span>
+                {checkbox.hint && <span className="mt-0.5 block text-[12px] leading-snug text-ink-muted">{checkbox.hint}</span>}
+              </span>
+            </button>
+          )}
           {reason && (
             <textarea ref={ref} value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={500} aria-label={`Reason${reasonRequired ? "" : " (optional)"}`}
               placeholder={`Reason${reasonRequired ? "" : " (optional)"}`}
