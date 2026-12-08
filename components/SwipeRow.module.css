@@ -1,0 +1,67 @@
+/* SwipeRow (components/SwipeRow.tsx): plain CSS for the ported component (the app is on Tailwind 3). */
+.root {
+  position: relative; overflow: hidden;
+  transition: height var(--sr-collapse) cubic-bezier(0.23, 1, 0.32, 1), margin-bottom var(--sr-collapse) cubic-bezier(0.23, 1, 0.32, 1), opacity var(--sr-collapse) cubic-bezier(0.23, 1, 0.32, 1);
+}
+.fixed, .fixed .frame { height: var(--sr-h); }
+.root[data-phase="collapsing"] { height: 0 !important; margin-bottom: 0 !important; opacity: 0; }
+.root[data-disabled] { pointer-events: none; opacity: 0.55; }
+.frame { position: relative; overflow: hidden; border-radius: var(--sr-r); background: var(--sr-row); }
+
+.rail { position: absolute; inset: 0; background: var(--sr-drawer); }
+.action {
+  position: absolute; top: 0; display: grid; height: 100%; width: var(--sr-a); place-items: center;
+  border: 0; padding: 0; font: inherit; outline: none; user-select: none; cursor: pointer; touch-action: manipulation;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.action::after { content: ""; pointer-events: none; position: absolute; inset: 0; background: #fff; opacity: 0; }
+@media (hover: hover) and (pointer: fine) {
+  .action::after { transition: opacity 150ms ease; }
+  .action:hover::after { opacity: 0.08; }
+}
+.action:focus-visible::after { opacity: 0.16; }
+.actionInner {
+  display: grid; justify-items: center; gap: 4px; font-size: 11px; line-height: 1; font-weight: 500; letter-spacing: 0.01em;
+  transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.action:active .actionInner { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) { .action:active .actionInner { transform: none; } }
+.icon { display: inline-flex; }
+
+.block { position: absolute; top: 0; height: 100%; width: 100%; background: var(--sr-action); }
+.root[data-direction="left"] .block { left: calc(100% - var(--sr-a)); }
+.root[data-direction="right"] .block { right: calc(100% - var(--sr-a)); }
+.primary { background: transparent; color: var(--sr-on-action); }
+.root[data-direction="left"] .primary { left: 0; }
+.root[data-direction="right"] .primary { right: 0; }
+
+.surface {
+  position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; padding: 0 16px;
+  background: var(--sr-row); color: var(--sr-text); touch-action: pan-y;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+.fixed .surface { height: 100%; }
+/* `bare`: the row's own content (a whole card) fills the surface, with no padding or layout of its own. */
+.bare { display: block; padding: 0; gap: 0; }
+/* While swiped: a `bare` row's content (a card with its own rounded corners) goes square on the actions' side, so the
+   card and the actions read as one piece, with no gap behind its corners; the frame keeps the outer corners round. */
+.root[data-direction="left"][data-swiping] .bare > :first-child { border-top-right-radius: 0 !important; border-bottom-right-radius: 0 !important; }
+.root[data-direction="right"][data-swiping] .bare > :first-child { border-top-left-radius: 0 !important; border-bottom-left-radius: 0 !important; }
+@media (hover: hover) and (pointer: fine) {
+  .surface { cursor: grab; }
+  .root[data-dragging] .surface { cursor: grabbing; }
+}
+@media (pointer: coarse) { .surface { user-select: none; } }
+.root[data-dragging] .surface, .root[data-dragging] .surface * { user-select: none; }
+
+/* The keyboard handle: hidden until focused (arrow keys open and close the actions). */
+.kbd {
+  position: absolute; top: 50%; margin: 0; height: 1px; width: 1px; overflow: hidden; border: 0; padding: 0;
+  background: transparent; font: inherit; outline: none; clip-path: inset(50%); color: var(--sr-text);
+}
+.root[data-direction="left"] .kbd { right: 12px; }
+.root[data-direction="right"] .kbd { left: 12px; }
+.kbd:focus-visible {
+  height: 24px; width: auto; transform: translateY(-50%); overflow: visible; border-radius: 12px; padding: 0 10px;
+  font-size: 12px; white-space: nowrap; clip-path: none; background: color-mix(in srgb, var(--sr-text) 12%, transparent);
+}

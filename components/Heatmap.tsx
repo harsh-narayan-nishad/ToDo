@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { Check, ChevronDown } from "lucide-react";
 import { todoApi, type HeatDay, type Summary, type Task, type WorkLog } from "@/lib/todo";
 import { cn } from "@/lib/utils";
+import SpringCheck from "@/components/SpringCheck";
 import { YearSelect, yearOptions } from "@/components/GlassDropdown";
 
 /**
@@ -332,12 +333,8 @@ function TaskSelect({ options, picked, onChange, onOpen, loading, className, sty
               return (
                 <div key={o.key} className={cn("flex w-full min-w-0 items-center", i < shown.length - 1 && "border-b border-overlay/10")}>
                   {/* the box adds or removes this task (several together) */}
-                  <button type="button" role="checkbox" aria-checked={on} aria-label={`${on ? "Remove" : "Add"} ${o.title}`} onClick={() => toggle(o.key)}
-                    className="grid h-11 w-11 shrink-0 place-items-center pl-2 outline-none focus-visible:bg-overlay/[0.07]">
-                    <span className={cn("flex h-[18px] w-[18px] items-center justify-center rounded-[5px] border transition-colors", on ? "border-ink bg-ink text-canvas" : "border-overlay/30")}>
-                      {on && <Check className="h-3 w-3" strokeWidth={3} />}
-                    </span>
-                  </button>
+                  <SpringCheck checked={on} onChange={() => toggle(o.key)} ariaLabel={`${on ? "Remove" : "Add"} ${o.title}`} boxSize={18} boxRadius={5}
+                    className="h-11 w-11 shrink-0 justify-center pl-2 focus-visible:bg-overlay/[0.07]" />
                   {/* the name shows only this task */}
                   <button type="button" role="option" aria-selected={on} onClick={() => { onChange([o.key]); setOpen(false); }} className={cn(row, "pl-1")}>
                     <span className={cn("min-w-0 flex-1", on ? "whitespace-normal break-words" : "truncate")}>{o.title}</span>

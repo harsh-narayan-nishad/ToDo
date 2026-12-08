@@ -1,13 +1,14 @@
 "use client";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { BookOpen, Check, Clock as ClockIcon, FileUp, History, Plus, Trash2 } from "lucide-react";
+import { BookOpen, Clock as ClockIcon, FileUp, History, Plus, Trash2 } from "lucide-react";
 import { searchSyllabus, syllabusKey, syllabusNote, syllabusPath, syllabusTitle, type SyllabusItem } from "@/lib/neetSyllabus";
 import { AnalogClock, ClockPopup } from "@/components/TaskDialogs";
 import { addMinutesToTime, clock } from "@/lib/days";
 import type { Entry, Priority } from "@/lib/todo";
 import { entryPath, searchEntries, useEntries } from "@/lib/entries";
 import { cn } from "@/lib/utils";
+import SpringCheck from "@/components/SpringCheck";
 import { INTERVALS, PATTERNS, parseRepeat, type Repeat } from "@/lib/repeat";
 import LiquidGlass from "@/components/LiquidGlass";
 import { CellSelect, RoundMenuButton, type DropdownGroup } from "@/components/GlassDropdown";
@@ -451,15 +452,9 @@ function nextFreeSlot(rows: SheetRow[], key: number): { startTime: string; endTi
 /** The All day box: a small rounded square in the app's ink colour (filled with a check when on), not the browser's own. */
 function SheetCheck({ checked, onChange, label }: { checked: boolean; onChange: (on: boolean) => void; label: string }) {
   return (
-    <label className="flex h-11 w-full cursor-pointer items-center justify-center">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={label} className="peer sr-only" />
-      <span aria-hidden className={cn(
-        "grid h-[18px] w-[18px] place-items-center rounded-[5px] border transition-colors duration-150",
-        checked ? "border-ink bg-ink text-canvas" : "border-overlay/30 bg-transparent text-transparent",
-      )}>
-        <Check className="h-3 w-3" strokeWidth={3} />
-      </span>
-    </label>
+    <div className="flex h-11 w-full items-center justify-center">
+      <SpringCheck checked={checked} onChange={onChange} ariaLabel={label} boxSize={18} boxRadius={5} />
+    </div>
   );
 }
 

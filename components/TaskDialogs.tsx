@@ -9,6 +9,7 @@ import { earliestStart, loggableDays, logProblem, nowLocal, planProblem, titlePr
 import { todoApi, type Priority, type Task } from "@/lib/todo";
 import { goalsApi, periodLabel, type Goal } from "@/lib/goals";
 import { cn } from "@/lib/utils";
+import SpringCheck from "@/components/SpringCheck";
 import LiquidGlass from "@/components/LiquidGlass";
 import { ButtonWheel } from "@/components/WheelSpinner";
 import OptionWheel from "@/components/OptionWheel";
@@ -137,10 +138,8 @@ export function TimeFields({ allDay, setAllDay, startTime, setStartTime, endTime
   if (useClock) return <ClockTimeFields {...{ allDay, setAllDay, startTime, setStartTime, endTime, setEndTime, disabled }} />;
   return (
     <div className="grid grid-cols-1 items-end gap-5 sm:grid-cols-3">
-      <label className="flex items-center gap-2 pb-2 text-sm text-ink-muted">
-        <input type="checkbox" checked={allDay} disabled={disabled} onChange={(e) => setAllDay(e.target.checked)} className="h-4 w-4 accent-[#7FC97F]" />
-        All day
-      </label>
+      <SpringCheck label="All day" checked={allDay} disabled={disabled} onChange={setAllDay} boxSize={16} boxRadius={5} fontSize={14} strike="none" doneOpacity={1}
+        color="rgb(var(--ink-muted))" className="pb-2" />
       {!allDay && (
         <>
           <label className={LABEL}>From
@@ -289,10 +288,8 @@ function ClockTimeFields({ allDay, setAllDay, startTime, setStartTime, endTime, 
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-1 items-start gap-5 sm:grid-cols-3">
-        <label className="flex items-center gap-2 pt-7 text-sm text-ink-muted">
-          <input type="checkbox" checked={allDay} disabled={disabled} onChange={(e) => { setAllDay(e.target.checked); setOpen(null); }} className="h-4 w-4 accent-[#7FC97F]" />
-          All day
-        </label>
+        <SpringCheck label="All day" checked={allDay} disabled={disabled} onChange={(v) => { setAllDay(v); setOpen(null); }} boxSize={16} boxRadius={5} fontSize={14} strike="none" doneOpacity={1}
+          color="rgb(var(--ink-muted))" className="pt-7" />
         {!allDay && field("from", "From", startTime)}
         {!allDay && field("to", "To", endTime)}
       </div>

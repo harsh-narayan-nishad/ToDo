@@ -8,6 +8,8 @@ import { ROW, ROW_INPUT, Section, Segmented, SettingsSheet } from "@/components/
 import { addDays, duration, longDay, today } from "@/lib/days";
 import { PERIODS, deadlineLabel, goalsApi, periodEnd, periodLabel, span, type Goal, type GoalInput, type GoalPeriod, type GoalReport } from "@/lib/goals";
 import { cn } from "@/lib/utils";
+import SwipeRow from "@/components/SwipeRow";
+import SpringCheck from "@/components/SpringCheck";
 
 type Filter = "all" | GoalPeriod;
 const FILTERS: { id: Filter; label: string }[] = [{ id: "all", label: "All" }, ...PERIODS.map((p) => ({ id: p.id as Filter, label: p.short }))];
@@ -96,11 +98,16 @@ function GoalCard({ goal: g, onToggle, onEdit, onDelete }: { goal: Goal; onToggl
   const { total, done: finished } = g.tasks;
   const pct = total ? Math.round((finished / total) * 100) : 0;
   return (
-    <li className="pw-card flex items-start gap-3 rounded-[28px] bg-canvas-raised p-4 md:rounded-none md:border md:border-overlay/10">
-      <button type="button" onClick={onToggle} aria-pressed={done} aria-label={done ? `Mark “${g.title}” as not reached` : `Mark “${g.title}” as reached`}
-        className={cn("mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 transition-colors", done ? "border-accent-medium bg-accent-medium text-white" : "border-overlay/30")}>
-        {done && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
-      </button>
+    <li>
+      {/* Phones: swipe the goal left for Report, Edit and Delete (Delete asks first), as on a task. */}
+      <SwipeRow phoneOnly height="auto" bare collapse={false} radius={20} actionWidth={70} rowColor="transparent" textColor="rgb(var(--ink))" actionColor="#FF453A" label={g.title} className="pw-card"
+        actions={[
+          { id: "delete", label: "Delete", icon: <Trash2 size={20} strokeWidth={2} />, onSelect: onDelete },
+          { id: "edit", label: "Edit", icon: <Pencil size={20} strokeWidth={2} />, color: "#0A84FF", onSelect: onEdit },
+          { id: "report", label: "Report", icon: <BarChart3 size={20} strokeWidth={2} />, color: "#5E5CE6", onSelect: () => setReport(true) },
+        ]}>
+      <div className="pw-card flex items-start gap-3 rounded-[28px] bg-canvas-raised p-4 md:rounded-none md:border md:border-overlay/10">
+      <SpringCheck checked={done} onChange={() => onToggle()} ariaLabel={done ? `Mark “${g.title}” as not reached` : `Mark “${g.title}” as reached`} boxSize={24} boxRadius={8} className="mt-0.5 shrink-0" />
       <div className="min-w-0 flex-1">
         <p className={cn("break-words text-[17px] leading-snug", done ? "text-ink-faint line-through" : "text-ink")}>{g.title}</p>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
@@ -124,6 +131,8 @@ function GoalCard({ goal: g, onToggle, onEdit, onDelete }: { goal: Goal; onToggl
         </button>
       </div>
       <GoalMenu title={g.title} done={done} onToggle={onToggle} onEdit={onEdit} onDelete={onDelete} onReport={() => setReport(true)} />
+      </div>
+      </SwipeRow>
       {report && <GoalReportSheet goalId={g.id} title={g.title} onClose={() => setReport(false)} />}
     </li>
   );

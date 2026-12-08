@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BedDouble, Check, ChevronDown, Eye, FileUp, Flame, Minus, Moon, MoreHorizontal, NotebookPen, Plus, Sunrise, Trash2, Undo2 } from "lucide-react";
+import { BedDouble, ChevronDown, Eye, FileUp, Flame, Minus, Moon, MoreHorizontal, NotebookPen, Plus, Sunrise, Trash2, Undo2 } from "lucide-react";
 import { Badge, Card, ConfirmDialog, Empty, Stat } from "@/components/ui";
 import { GlassButton } from "@/components/GlassButton";
 import LiquidGlass from "@/components/LiquidGlass";
@@ -17,6 +17,8 @@ import {
   type EntryIndex, type Habit, type HabitEntry, type HabitInput, type HabitScale,
 } from "@/lib/habits";
 import { cn } from "@/lib/utils";
+import SwipeRow from "@/components/SwipeRow";
+import SpringCheck from "@/components/SpringCheck";
 
 /** The habit tracker types, as the filter at the top: by size (micro → macro), habits to quit, and sleep. */
 type Filter = "all" | HabitScale | "quit" | "sleep";
@@ -422,13 +424,19 @@ export function HabitRow({ habit: h, byDay, now, onToggle, onAmount, onSkip, onO
   const [notesOpen, setNotesOpen] = useState<"add" | "view" | null>(null);
 
   return (
-    <li className={cn("flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 sm:flex-nowrap sm:px-5", card && "pw-card max-md:items-start max-md:gap-x-3 max-md:rounded-[28px] max-md:bg-canvas-raised max-md:p-3 max-md:pr-3.5", className)}>
+    <li className={className}>
+      {/* Phones: swipe the habit left for Note and Delete (Delete asks first), as on a task. */}
+      <SwipeRow phoneOnly height="auto" bare collapse={false} radius={20} actionWidth={70} rowColor="transparent" textColor="rgb(var(--ink))" actionColor="#FF453A"
+        label={h.name} className="pw-card"
+        actions={[
+          ...(onDelete ? [{ id: "delete", label: "Delete", icon: <Trash2 size={20} strokeWidth={2} />, onSelect: onDelete }] : []),
+          ...(onNotes ? [{ id: "note", label: "Note", icon: <NotebookPen size={20} strokeWidth={2} />, color: "#5E5CE6", onSelect: () => setNotesOpen("add") }] : []),
+        ]}>
+      <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-3 px-4 py-4 sm:flex-nowrap sm:px-5", card && "pw-card max-md:items-start max-md:gap-x-3 max-md:rounded-[28px] max-md:bg-canvas-raised max-md:p-3 max-md:pr-3.5")}>
       {/* The same tick box as a task. On a count or time habit it fills the goal in one go (or clears it). */}
-      <button type="button" onClick={() => (amount ? onAmount(done ? 0 : goal(h)) : onToggle())} aria-pressed={done}
-        aria-label={done ? `Undo ${h.name}` : h.kind === "quit" ? `Avoided ${h.name} today` : `Mark ${h.name} as done`}
-        className={cn(card && "max-md:ml-1.5 max-md:mt-2.5", "mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center self-start rounded-[6px] border transition-colors duration-150", done ? "border-ink bg-ink text-canvas" : "border-overlay/30")}>
-        {done && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
-      </button>
+      <SpringCheck checked={done} onChange={() => (amount ? onAmount(done ? 0 : goal(h)) : onToggle())}
+        ariaLabel={done ? `Undo ${h.name}` : h.kind === "quit" ? `Avoided ${h.name} today` : `Mark ${h.name} as done`}
+        boxSize={20} boxRadius={6} className={cn(card && "max-md:ml-1.5 max-md:mt-2.5", "mt-0.5 shrink-0 self-start")} />
       <button type="button" onClick={onOpen} className={cn("min-w-0 flex-[1_1_12rem] text-left sm:flex-1", card && "max-md:pt-2.5")}>
         <span className={cn("block break-words", done || skipped ? "text-ink-faint" : "text-ink", done && "line-through", card && "max-md:text-[17px] max-md:leading-snug")}>{h.name}</span>
         <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-faint">
@@ -465,6 +473,8 @@ export function HabitRow({ habit: h, byDay, now, onToggle, onAmount, onSkip, onO
           {(onDelete || onNotes) && <HabitMenu name={h.name} onNotes={onNotes ? () => setNotesOpen("add") : undefined} onViewNotes={onNotes && h.notes?.trim() ? () => setNotesOpen("view") : undefined} onDelete={onDelete} />}
         </div>
       )}
+      </div>
+      </SwipeRow>
       {notesOpen && onNotes && <NotesPopup title={`${notesOpen === "view" ? "Notes" : "Add note"} · ${h.name}`} value={h.notes ?? ""} readOnly={notesOpen === "view"} onSave={onNotes} onClose={() => setNotesOpen(null)} />}
     </li>
   );

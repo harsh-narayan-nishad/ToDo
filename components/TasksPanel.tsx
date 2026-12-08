@@ -17,6 +17,8 @@ import { changeEvent, loadEvents, type CalendarItem } from "@/lib/calendar/event
 import { RevealList } from "@/components/RevealList";
 import { CONTEST_LOGO, CONTEST_PLATFORMS, contestPlatformOf, taskGoalIds, todoApi, type ContestPlatform, type Priority, type Task } from "@/lib/todo";
 import { cn } from "@/lib/utils";
+import SpringCheck from "@/components/SpringCheck";
+import SwipeRow from "@/components/SwipeRow";
 import { TaskReportSheet } from "@/components/TaskReport";
 import { GoldCoin } from "@/components/GoldCoin";
 import { deadlineLabel, goalsApi, periodLabel, type Goal } from "@/lib/goals";
@@ -354,6 +356,14 @@ function TaskRow({ task: t, celebrating = false, coins, goal, onLinkGoals, onSto
         Phones: one symmetric grid. Row 1: the day and time, with the ⋯ menu on the right. Row 2: a round check beside
         the title. Below: the link / notes and the chips, all on the title's left edge. Same 16px inset on every side.
       */}
+      {/* Swipe the card left for its actions: Delete (a full swipe asks, as the menu's Delete does), Edit, Note. */}
+      <SwipeRow phoneOnly height="auto" bare collapse={false} radius={20} actionWidth={70} rowColor="transparent" textColor="rgb(var(--ink))" actionColor="#FF453A"
+        label={t.title} className="pw-card md:hidden"
+        actions={locked ? [] : [
+          { id: "delete", label: "Delete", icon: <Trash2 size={20} strokeWidth={2} />, onSelect: onDelete },
+          { id: "edit", label: "Edit", icon: <Pencil size={20} strokeWidth={2} />, color: "#0A84FF", onSelect: onEdit },
+          { id: "note", label: "Note", icon: <NotebookPen size={20} strokeWidth={2} />, color: "#5E5CE6", onSelect: onNotes },
+        ]}>
       <div className="pw-card grid grid-cols-[22px_minmax(0,1fr)_32px] items-center gap-x-3 gap-y-1.5 rounded-[22px] bg-canvas-raised px-4 py-3.5 md:hidden">
         {/* The day, time and length: tap to set the time spent on the option wheel. */}
         <button type="button" onClick={onSpent} disabled={!!locked} aria-label={`${rangeLabel(t.startDay, t.dueDay)}${t.startTime ? `, ${clock(t.startTime)}` : ""}. Set the time spent`} title={locked ? undefined : "Set the time spent"}
@@ -365,11 +375,10 @@ function TaskRow({ task: t, celebrating = false, coins, goal, onLinkGoals, onSto
           {!locked && <MoreMenu compact onLog={onLog} onEdit={onEdit} onDelete={onDelete} onNotes={onNotes} onLinkGoals={onLinkGoals} onStopRepeat={onStopRepeat} onViewNotes={t.notes?.trim() ? onViewNotes : undefined} onReport={onReport} />}
         </div>
 
-        <button onClick={onToggle} disabled={!!locked && !lateOk && !celebrating} title={tickTitle} aria-label={done ? "Mark as not done" : "Mark as done"}
-          className={cn("relative col-start-1 row-start-2 flex h-[22px] w-[22px] items-center justify-center self-start rounded-full border-[1.5px] transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50", done ? "border-[#007AFF] bg-[#007AFF] text-white" : "border-overlay/30", celebrating && "check-burst")}>
-          {done && <Check className={cn("h-3 w-3", celebrating && "check-pop")} strokeWidth={3.5} />}
+        <SpringCheck checked={done} onChange={() => onToggle()} disabled={!!locked && !lateOk && !celebrating} title={tickTitle} ariaLabel={done ? "Mark as not done" : "Mark as done"}
+          boxSize={22} boxRadius={7} className={cn("col-start-1 row-start-2 self-start", celebrating && "check-burst")}>
           {celebrating && !!coins && <CoinPop amount={coins} />}
-        </button>
+        </SpringCheck>
         <button type="button" onClick={onReport} title="Task report" className={cn("col-span-2 col-start-2 row-start-2 block min-w-0 break-words text-left text-[17px] font-medium leading-[22px] tracking-[-0.01em]", done ? "text-ink-faint line-through" : "text-ink")}>{logo}{t.title}</button>
 
         {t.notes?.trim() && <NotesText notes={t.notes} platform={platform} className="col-span-2 col-start-2 text-[14px] leading-snug text-ink-muted" />}
@@ -382,13 +391,13 @@ function TaskRow({ task: t, celebrating = false, coins, goal, onLinkGoals, onSto
           {locked && (lateOk ? <Chip title={tickTitle} className="text-[#FF9500]">last day to tick off</Chip> : <Chip title={locked}><Lock className="h-3 w-3" aria-hidden />locked</Chip>)}
         </div>
       </div>
+      </SwipeRow>
 
       <div className="hidden items-start gap-4 px-4 py-4 sm:px-5 md:flex">
-      <button onClick={onToggle} disabled={!!locked && !lateOk && !celebrating} title={tickTitle} aria-label={done ? "Mark as not done" : "Mark as done"}
-        className={cn("relative mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50", done ? "border-ink bg-ink text-canvas" : "border-overlay/30")}>
-        {done && <Check className={cn("h-3.5 w-3.5", celebrating && "check-pop")} strokeWidth={3} />}
+      <SpringCheck checked={done} onChange={() => onToggle()} disabled={!!locked && !lateOk && !celebrating} title={tickTitle} ariaLabel={done ? "Mark as not done" : "Mark as done"}
+        boxSize={20} boxRadius={6} className="mt-0.5 shrink-0">
         {celebrating && !!coins && <CoinPop amount={coins} />}
-      </button>
+      </SpringCheck>
       <div className="min-w-0 flex-1">
         <button type="button" onClick={onReport} title="Task report" className={cn("block break-words text-left underline-offset-4 hover:underline", done ? "text-ink-faint line-through" : "text-ink")}>{logo}{t.title}</button>
         {t.notes?.trim() && <NotesText notes={t.notes} platform={platform} className="mt-1 text-sm text-ink-muted" />}
@@ -502,11 +511,14 @@ function WeekGoals({ goals, total, onReach, onChanged }: { goals: Goal[]; total:
             const ticked = leaving.has(g.id);
             return (
               <li key={g.id} className={cn(ticked && "task-done-out")}>
+                {/* Phones: swipe left for Reached (a full swipe reaches it) and All goals. */}
+                <SwipeRow phoneOnly height="auto" bare collapse={false} radius={20} actionWidth={70} rowColor="transparent" textColor="rgb(var(--ink))" actionColor="#30D158" label={g.title} className="pw-card"
+                  actions={ticked ? [] : [
+                    { id: "reached", label: "Reached", icon: <Check size={20} strokeWidth={2.25} />, onSelect: () => void reach(g) },
+                    { id: "goals", label: "All goals", icon: <Target size={20} strokeWidth={2} />, color: "#0A84FF", onSelect: () => setAll(true) },
+                  ]}>
                 <div className="pw-card flex items-center gap-3.5 rounded-[24px] bg-canvas-raised px-4 py-3.5 md:rounded-none md:bg-transparent md:px-5 md:py-4">
-                  <button type="button" onClick={() => void reach(g)} aria-label={`Mark “${g.title}” as reached`} title="Mark as reached"
-                    className={cn("grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full border-2 transition-colors duration-200", ticked ? "border-accent-medium bg-accent-medium text-white" : "border-overlay/25 hover:border-accent-medium/60")}>
-                    {ticked && <Check className="check-pop h-4 w-4" strokeWidth={3} />}
-                  </button>
+                  <SpringCheck checked={ticked} onChange={() => void reach(g)} ariaLabel={`Mark “${g.title}” as reached`} title="Mark as reached" boxSize={26} boxRadius={8} className="shrink-0" />
                   <div className="min-w-0 flex-1">
                     <p className={cn("truncate text-[16px] font-medium leading-snug tracking-[-0.01em]", ticked ? "text-ink-faint line-through" : "text-ink")}>{g.title}</p>
                     <p className="mt-0.5 truncate text-[13px] text-ink-muted">
@@ -516,6 +528,7 @@ function WeekGoals({ goals, total, onReach, onChanged }: { goals: Goal[]; total:
                   </div>
                   <ProgressRing pct={ticked ? 100 : pct} />
                 </div>
+                </SwipeRow>
               </li>
             );
           })}
@@ -604,18 +617,23 @@ function CalendarToday({ events, onOpen, onToggle, celebrating }: { events: Cale
           const done = e.title.startsWith("✓ ") || party;
           return (
             <li key={e.id} className={cn(party && "task-done-out")}>
+              {/* Phones: swipe left for Done / Not done (a full swipe ticks it) and Calendar. */}
+              <SwipeRow phoneOnly height="auto" bare collapse={false} radius={20} actionWidth={70} rowColor="transparent" textColor="rgb(var(--ink))" actionColor={done ? "#8E8E93" : "#30D158"} label={e.title.replace(/^✓ /, "")} className="pw-card"
+                actions={party ? [] : [
+                  { id: "done", label: done ? "Not done" : "Done", icon: <Check size={20} strokeWidth={2.25} />, onSelect: () => onToggle(e) },
+                  ...(onOpen ? [{ id: "calendar", label: "Calendar", icon: <CalendarDays size={20} strokeWidth={2} />, color: "#0A84FF", onSelect: onOpen }] : []),
+                ]}>
               <div className="pw-card flex w-full items-start gap-3 rounded-[28px] bg-canvas-raised p-3 pr-3.5 md:rounded-none md:bg-transparent md:px-5 md:py-4">
                 {/* The same tick box as a task: ticking marks the event done in the calendar. */}
-                <button type="button" onClick={() => onToggle(e)} aria-label={done ? "Mark as not done" : "Mark as done"}
-                  className={cn("ml-1.5 mt-2.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border transition-colors duration-150 md:ml-0 md:mt-1", done ? "border-ink bg-ink text-canvas" : "border-overlay/30", party && "check-burst")}>
-                  {done && <Check className={cn("h-3.5 w-3.5", party && "check-pop")} strokeWidth={3} />}
-                </button>
+                <SpringCheck checked={done} onChange={() => onToggle(e)} ariaLabel={done ? "Mark as not done" : "Mark as done"} boxSize={20} boxRadius={6}
+                  className={cn("ml-1.5 mt-2.5 shrink-0 md:ml-0 md:mt-1", party && "check-burst")} />
                 <button type="button" onClick={onOpen} className="min-w-0 flex-1 pt-2 text-left md:pt-0">
                   <span className="flex items-center gap-1 text-[13px] text-ink-muted"><Timer className="h-3.5 w-3.5" aria-hidden />{when(e)}</span>
                   <span className={cn("mt-1 block break-words text-[17px] leading-snug md:text-base", done ? "text-ink-faint line-through" : "text-ink")}>{e.title.replace(/^✓ /, "")}</span>
                   <span className="mt-1 flex items-center gap-1 text-xs text-ink-faint"><CalendarDays className="h-3 w-3" aria-hidden />In your calendar · tap to open</span>
                 </button>
               </div>
+              </SwipeRow>
             </li>
           );
         })}

@@ -183,7 +183,7 @@ export function TodoApp() {
 
     const scrollsSideways = (n: EventTarget | null) => {
       for (let e = n instanceof Element ? n : null; e && e !== el; e = e.parentElement) {
-        if (e.matches("input, textarea, select, [contenteditable=true], [role=slider]")) return true;
+        if (e.matches("input, textarea, select, [contenteditable=true], [role=slider], [data-swipe-row]")) return true; // a task card swipes its own actions
         const ox = getComputedStyle(e).overflowX;
         if ((ox === "auto" || ox === "scroll") && e.scrollWidth > e.clientWidth + 1) return true;
       }

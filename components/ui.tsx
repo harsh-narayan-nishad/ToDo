@@ -2,9 +2,10 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
+import SpringCheck from "@/components/SpringCheck";
 import { ButtonWheel } from "@/components/WheelSpinner";
 import LiquidGlass from "@/components/LiquidGlass";
-import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 // Same look as the main app: pill buttons, underlined fields, soft raised cards.
 type Variant = "primary" | "ghost" | "outline" | "danger";
@@ -123,17 +124,12 @@ export function ConfirmDialog({ title, body, confirmLabel, danger, reason, reaso
           <h2 className="text-[17px] font-semibold leading-snug text-ink">{title}</h2>
           {message && <p className="mt-1.5 text-[13px] leading-snug text-ink-muted">{message}</p>}
           {checkbox && (
-            <button type="button" role="checkbox" aria-checked={checked} disabled={busy} onClick={() => setChecked((v) => !v)}
-              className="mt-4 flex w-full items-start gap-3 text-left disabled:opacity-60">
-              <span className={cn("mt-px grid h-[22px] w-[22px] shrink-0 place-items-center rounded-[7px] border-2 transition-colors",
-                checked ? "border-[#FF3B30] bg-[#FF3B30] text-white" : "border-overlay/30")}>
-                {checked && <Check className="h-3.5 w-3.5" strokeWidth={3.2} />}
-              </span>
-              <span className="min-w-0">
+            <SpringCheck checked={checked} disabled={busy} onChange={setChecked} boxSize={22} boxRadius={7} fontSize={15} strike="none" doneOpacity={1}
+              fillColor="#FF3B30" checkColor="#fff" className="mt-4 w-full"
+              label={<span className="block min-w-0">
                 <span className="block text-[15px] font-medium leading-tight text-ink">{checkbox.label}</span>
-                {checkbox.hint && <span className="mt-0.5 block text-[12px] leading-snug text-ink-muted">{checkbox.hint}</span>}
-              </span>
-            </button>
+                {checkbox.hint && <span className="mt-0.5 block text-[12px] font-normal leading-snug text-ink-muted">{checkbox.hint}</span>}
+              </span>} />
           )}
           {reason && (
             <textarea ref={ref} value={text} onChange={(e) => setText(e.target.value)} rows={2} maxLength={500} aria-label={`Reason${reasonRequired ? "" : " (optional)"}`}
