@@ -364,7 +364,9 @@ export function TodoApp() {
           </div>
           {/* The Pacewise-style hamburger menu: History, theme, and the account with Log out. */}
           {/* Phones: only the bell up here (the menu is "More" in the tab bar). */}
-          {phone && <NotificationBell refreshKey={refreshKey + version} onNavigate={setTab} />}
+          {/* Phones: the bell stays fixed at the top right while the page scrolls (its spot in the header is kept). */}
+          {phone && <span className="h-10 w-10 shrink-0" aria-hidden />}
+          {phone && <div className="fixed right-4 top-[max(1.5rem,env(safe-area-inset-top))] z-40 sm:right-6"><NotificationBell refreshKey={refreshKey + version} onNavigate={setTab} /></div>}
           {!phone && (
             <div className="flex items-center gap-2">
               {/* Missed tasks, today's tasks and habit status. */}
